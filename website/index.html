@@ -6,7 +6,7 @@
     <title>Chronotif: calm, chronological notifications for Android</title>
     <meta
       name="description"
-      content="Chronotif is a free, open-source Android app that shows what arrived since you last checked under New, and dims what you've already seen under Earlier, still in the order it arrived. No accounts, no analytics, and your notifications never leave your phone."
+      content="Chronotif is a free, open-source Android app that shows what arrived since you last checked under New, and dims what you've already seen under Earlier, still in the order it arrived. No accounts, and your notifications never leave your phone. It sends only anonymous usage data, which you can turn off."
     />
     <link rel="canonical" href="https://chronotif.com/" />
     <meta name="theme-color" content="#0b0c0e" />
@@ -22,7 +22,7 @@
     <meta property="og:title" content="Chronotif: calm, chronological notifications for Android" />
     <meta
       property="og:description"
-      content="What's new stays in front. What you've already seen steps back. A free, open-source notification panel and lock-screen view for Android that keeps your notifications on your phone."
+      content="What's new stays in front. What you've already seen steps back. A free, open-source notification panel and lock-screen view for Android that keeps your notifications on your phone. It sends only anonymous usage data, which you can turn off."
     />
     <meta property="og:image" content="https://chronotif.com/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -88,11 +88,11 @@
       <!-- Hero -->
       <section class="hero wrap" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <p class="label"><span>New</span> Open source, for Android</p>
+          <p class="label">Open source, for Android</p>
           <h1 id="hero-title">What’s new stays in front. <em>The rest steps back.</em></h1>
           <p class="lede">
             Chronotif shows your notifications in the order they arrived. Everything since you last
-            checked appears in full under <strong>New</strong>. What you’ve already seen recedes
+            checked appears under <strong>New</strong>. What you’ve already seen recedes
             under <strong>Earlier</strong>, still in order and still there when you need it.
           </p>
           <div class="cta">
@@ -110,10 +110,11 @@
             <li>%CHRONOTIF_APK_SIZE% APK</li>
             <li>Notifications stay on your phone</li>
           </ul>
+          <p class="teaser">%CHRONOTIF_RELEASE_TEASER%</p>
           <p class="note">
             Downloads <code>%CHRONOTIF_APK_NAME%</code>, the latest stable release.
-            <a href="%CHRONOTIF_RELEASE_URL%">Release notes &amp; checksum</a> ·
-            <a href="https://github.com/nagarete/chronotif/releases">All releases</a>
+            <a href="/releases">Release notes</a> ·
+            <a href="%CHRONOTIF_RELEASE_URL%">GitHub release &amp; checksum</a>
             <br>Nightly includes changes still being tested. <a href="%CHRONOTIF_NIGHTLY_RELEASE_URL%">Nightly release notes</a>
           </p>
         </div>
@@ -121,11 +122,11 @@
         <div class="hero__visual">
           <figure class="phone phone--back">
             <img
-              src="/screens/lock-new-480.webp"
-              srcset="/screens/lock-new-480.webp 480w, /screens/lock-new-800.webp 800w"
+              src="/screens/lock-480.webp"
+              srcset="/screens/lock-480.webp 480w, /screens/lock-800.webp 800w"
               sizes="(min-width: 960px) 240px, 42vw"
               width="480" height="1040"
-              alt="Chronotif on the lock screen: five new notifications under New, newest first, from 1 minute to 18 minutes ago, and ongoing items below."
+              alt="Chronotif on the lock screen: the clock, a music player, then New 2 with a calendar reminder and Maya Chen's chat, and a 6 earlier pill."
             />
           </figure>
           <figure class="phone phone--front">
@@ -135,7 +136,7 @@
               sizes="(min-width: 960px) 300px, 54vw"
               width="480" height="1040"
               fetchpriority="high"
-              alt="Chronotif's notification panel: a Spotify player with artwork, play controls and a seek bar at the top, then blurred notifications under Earlier, 10 to 55 minutes old."
+              alt="Chronotif's notification panel: a music player at the top, New 2 with a calendar reminder and Maya Chen's chat, then Earlier from 57 minutes to 1 hour ago, newest first."
             />
           </figure>
         </div>
@@ -157,12 +158,11 @@
                     srcset="/screens/panel-earlier-480.webp 480w, /screens/panel-earlier-800.webp 800w"
                     sizes="(min-width: 960px) 300px, (min-width: 640px) 30vw, 72vw"
                     width="480" height="1040" loading="lazy"
-                    alt="The panel scrolled to Earlier: notifications from X, Google weather, WhatsApp, T3, two calendars, Instagram and a fitness app, from 19 minutes to 1 hour ago, newest first."
+                    alt="The panel scrolled down: New 2, then Earlier with a bank payment, an opened Parcelly stack of three updates, a calendar change and the Hiking crew chat, 57 minutes to 1 hour old, and a 1 running pill."
                   />
                 </div>
                 <figcaption>
-                  <strong>The panel.</strong> Opened from the edge handle or the Quick Settings tile.
-                  Everything you’ve seen stays in the order it arrived, across every app.
+                  <strong>The panel, in order.</strong> Everything you’ve seen stays in the order it arrived, across every app. A burst of parcel updates folds into one stack; ongoing items wait behind a pill.
                 </figcaption>
               </figure>
             </li>
@@ -170,16 +170,15 @@
               <figure>
                 <div class="phone">
                   <img
-                    src="/screens/lock-new-480.webp"
-                    srcset="/screens/lock-new-480.webp 480w, /screens/lock-new-800.webp 800w"
+                    src="/screens/lock-chat-480.webp"
+                    srcset="/screens/lock-chat-480.webp 480w, /screens/lock-chat-800.webp 800w"
                     sizes="(min-width: 960px) 300px, (min-width: 640px) 30vw, 72vw"
                     width="480" height="1040" loading="lazy"
-                    alt="The lock-screen view: the clock, then New 5 with five notifications in arrival order, 1, 3 and 18 minutes old, then Ongoing."
+                    alt="The lock-screen view with Maya Chen’s chat opened into three messages under New, and a 6 earlier pill below."
                   />
                 </div>
                 <figcaption>
-                  <strong>The lock screen.</strong> When the screen turns on, what’s new is up
-                  front, newest first, shown over the still-locked keyguard.
+                  <strong>The lock screen.</strong> When the screen turns on, the clock comes first and what’s new waits in a pile at the bottom. While music plays, its album art fills the space between them. Tap the top notification to open just that one, or the count under it to see everything, newest first, still locked.
                 </figcaption>
               </figure>
             </li>
@@ -187,24 +186,99 @@
               <figure>
                 <div class="phone">
                   <img
-                    src="/screens/lock-earlier-480.webp"
-                    srcset="/screens/lock-earlier-480.webp 480w, /screens/lock-earlier-800.webp 800w"
+                    src="/screens/arrive-480.webp"
+                    srcset="/screens/arrive-480.webp 480w, /screens/arrive-800.webp 800w"
                     sizes="(min-width: 960px) 300px, (min-width: 640px) 30vw, 72vw"
                     width="480" height="1040" loading="lazy"
-                    alt="The lock-screen view with Earlier opened: fitness, weather, Instagram, ChatGPT, TikTok and T3 notifications, from 30 minutes to 1 hour ago, newest first."
+                    alt="The panel with New 3: Hiking crew at the top with a new photo message, above the calendar reminder and Maya Chen."
                   />
                 </div>
                 <figcaption>
-                  <strong>Earlier, one tap away.</strong> What you’ve already seen folds behind an
-                  “N&nbsp;earlier” pill. Tap it and it opens, still newest first.
+                  <strong>A new message comes back up.</strong> When a chat you’ve already seen gets a new message, that message goes to the top of New. The messages you’ve read stay in Earlier.
+                </figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <div class="phone">
+                  <img
+                    src="/screens/check-480.webp"
+                    srcset="/screens/check-480.webp 480w, /screens/check-800.webp 800w"
+                    sizes="(min-width: 960px) 300px, (min-width: 640px) 30vw, 72vw"
+                    width="480" height="1040" loading="lazy"
+                    alt="The panel reopened after a check: no New section, everything under Earlier, from now to 1 hour ago, newest first."
+                  />
+                </div>
+                <figcaption>
+                  <strong>After a check.</strong> Close the panel and everything it showed moves to Earlier. Nothing new is waiting.
+                </figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <div class="phone">
+                  <img
+                    src="/screens/preview-480.webp"
+                    srcset="/screens/preview-480.webp 480w, /screens/preview-800.webp 800w"
+                    sizes="(min-width: 960px) 300px, (min-width: 640px) 30vw, 72vw"
+                    width="480" height="1040" loading="lazy"
+                    alt="A Preview of Maya Chen’s message “Look at this view” with the photo shown large over the dimmed panel."
+                  />
+                </div>
+                <figcaption>
+                  <strong>Press and hold to preview.</strong> The full message and its photo, without opening the app or marking it read.
+                </figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <div class="phone">
+                  <img
+                    src="/screens/running-480.webp"
+                    srcset="/screens/running-480.webp 480w, /screens/running-800.webp 800w"
+                    sizes="(min-width: 960px) 300px, (min-width: 640px) 30vw, 72vw"
+                    width="480" height="1040" loading="lazy"
+                    alt="The panel with Running opened below Earlier: a step counter at 4,812 of 8,000 steps."
+                  />
+                </div>
+                <figcaption>
+                  <strong>Running stays out of the way.</strong> Step counters, downloads and other always-running items sit below the list. Tap the pill to see them.
                 </figcaption>
               </figure>
             </li>
           </ol>
           <p class="note gallery__note">
-            Screenshots from a Xiaomi 17T Pro in dark mode. Other people’s names, messages and photos
-            are blurred.
+            Screenshots from a Xiaomi 17T Pro. The apps, people and messages are made up, posted by
+            demo apps for these pictures.
           </p>
+
+          <div class="trailer">
+            <div class="trailer__copy">
+              <h3 id="trailer-title">See it in 40 seconds.</h3>
+              <p>
+                The stock shade ranks old notifications above new ones and never says what you’ve
+                already seen. Then the same notifications play side by side with Chronotif: newest
+                first, a new arrival on top of New, and everything you’ve looked at stepping back.
+              </p>
+              <p class="note">
+                Made-up apps and people. Has music: “Aggressive Phonk Drift for Car Edits” by Alex
+                Morgan, from <a href="https://freemusicarchive.org/music/alex-morgan/phonk-drift">Phonk &amp; Drift</a>
+                (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+              </p>
+            </div>
+            <figure class="trailer__video" aria-labelledby="trailer-title">
+              <video
+                controls
+                playsinline
+                preload="none"
+                poster="/video/vs-stock-poster.webp"
+                width="720" height="1280"
+              >
+                <source src="/video/vs-stock.mp4" type="video/mp4" />
+                <a href="/video/vs-stock.mp4">Download the trailer (MP4, 1.5 MB)</a>
+              </video>
+            </figure>
+          </div>
         </div>
       </section>
 
@@ -221,22 +295,26 @@
               <div>
                 <dt><span class="tag tag--new">New</span></dt>
                 <dd>
-                  Everything that arrived since your last check, newest first, shown in full. This is
-                  the only part that asks for your attention.
+                  Everything that arrived since your last check, newest first. A chat’s new messages
+                  stack together; everything else shows in full. This is the only part that asks for
+                  your attention.
                 </dd>
               </div>
               <div>
                 <dt><span class="tag">Calls, media and Running</span></dt>
                 <dd>
-                  Calls and media players stay at the top. Always-running services, downloads and
-                  navigation fold into one “running” pill at the bottom. None of them ever count as new.
+                  Calls and media players stay at the top. Paused media players can be swiped away
+                  when their app allows it. Always-running services, downloads and navigation fold
+                  into one “running” pill at the bottom. None of them ever count as new.
                 </dd>
               </div>
               <div>
                 <dt><span class="tag tag--earlier">Earlier</span></dt>
                 <dd>
                   What you’ve already seen. It stays accessible but recedes: smaller, dimmer, and
-                  still in order. A burst from one app folds into a stack. <em>Clear</em> sweeps it all away.
+                  still in order. A chat’s messages you’ve read stack here, apart from its new ones. A
+                  burst from one app folds into a stack. <em>Clear</em> sweeps it all away, and a chat’s
+                  new messages stay in New.
                 </dd>
               </div>
             </dl>
@@ -244,8 +322,9 @@
             <h3>What counts as a check</h3>
             <ul class="ticks">
               <li>
-                The panel was open for at least 1.5 seconds, or you interacted with it. When it closes,
-                everything it showed moves to Earlier.
+                The panel was on screen for at least 1.5 seconds and opened fully, or you interacted
+                with it. When it closes, everything it showed moves to Earlier. Pulling it partway and
+                letting it slide back doesn’t count.
               </li>
               <li>
                 On the lock screen, a glance isn’t enough. Notifications move to Earlier when you
@@ -253,7 +332,8 @@
               </li>
               <li>
                 A notification only comes back to New when it brings something new, like another
-                message in an existing chat. Silent refreshes and progress updates don’t.
+                message in an existing chat. Silent refreshes and progress updates don’t. In a chat,
+                only the new messages come back; the ones you’ve read stay in Earlier.
               </li>
             </ul>
           </div>
@@ -262,7 +342,7 @@
             <div class="demo__device">
               <div class="demo__screen" id="demo-screen">
                 <p class="demo__title" aria-hidden="true">Notifications</p>
-                <div id="demo-list"><!-- rendered by src/demo.js; static fallback below --></div>
+                <div id="demo-list"><!-- rendered by src/demo.js --></div>
                 <noscript>
                   <p class="demo__noscript">The interactive illustration needs JavaScript.</p>
                 </noscript>
@@ -294,9 +374,11 @@
               <svg class="ways__icon" aria-hidden="true" viewBox="0 0 48 48"><rect x="12" y="4" width="24" height="40" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="33" y="14" width="3" height="10" rx="1.5" fill="var(--accent)"/></svg>
               <h3>Edge handle</h3>
               <p>
-                A slim pill on the edge of the screen. Tap it, or swipe it down or inward, to open the
-                panel. It takes on your accent colour while something is new. Choose the side and
-                position, or hide it in landscape.
+                A small half-circle outline on the edge of the screen. Swipe down on it to open the
+                panel, tap it for Search, hold it for Sleep to turn the screen off, or pick what each
+                gesture does: the flashlight, the camera, an app and more. Hold and drag it to move it to either side,
+                at any height. It takes on your accent colour while something is new, and steps aside in
+                fullscreen apps. Pick its shape, style and colours, or hide it in landscape.
               </p>
             </li>
             <li>
@@ -312,7 +394,7 @@
               <h3>Lock-screen view <span class="optional">optional</span></h3>
               <p>
                 Shown over the locked keyguard when the screen turns on: <em>Off</em>, <em>When
-                something is new</em> (the default), or <em>Whenever there are notifications</em>.
+                something is new</em>, or <em>Whenever there are notifications</em> (the default).
               </p>
             </li>
           </ul>
@@ -322,9 +404,12 @@
             <p>Chronotif works with the actual notifications, so taps, actions and replies go straight to the app that posted them.</p>
             <dl class="gestures">
               <div><dt>Open</dt><dd>Tap a notification.</dd></div>
-              <div><dt>Dismiss</dt><dd>Swipe sideways. Swiping a collapsed stack dismisses the whole stack.</dd></div>
+              <div><dt>Dismiss</dt><dd>Swipe sideways, or Clear in the card’s preview. Swiping a collapsed stack dismisses the whole stack. Swiping can be turned off.</dd></div>
+              <div><dt>Snooze</dt><dd>Press and hold a card, tap Snooze and pick when it comes back. It returns as new.</dd></div>
               <div><dt>Expand</dt><dd>Chevron or long-press, for full text, conversation history, pictures, progress and the app’s actions.</dd></div>
               <div><dt>Reply</dt><dd>Expand, tap the reply action, type and send without leaving the panel.</dd></div>
+              <div><dt>Search</dt><dd>Pull down in the panel, tap the edge handle (or any gesture you set), or use the Search tile or widget. Open apps, do quick math, convert units, check the time abroad, set a timer or alarm, see what a word means, find a contact, event or file, call a number, or search the web,
+ the Play Store, Maps, YouTube, Spotify or YouTube Music.</dd></div>
             </dl>
           </div>
         </div>
@@ -338,30 +423,49 @@
             <h2 id="privacy-title">Your notifications never leave your phone.</h2>
             <p class="lede">
               Chronotif reads some of the most private things on your device, so it’s built to keep
-              them there. You don’t have to take our word for it: the source is on GitHub.
+              them there. From 0.2.7 it sends one thing: anonymous <strong>Usage data</strong>, so we
+              can see what to fix and improve. None of it comes from your notifications, and you can
+              turn it off. You don’t have to take our word for it: the source is on GitHub.
             </p>
           </header>
           <ul class="pillars">
             <li>
               <h3>Notifications never leave</h3>
               <p>
-                No accounts, analytics, crash reporters or backend. Your notifications, settings and
-                identifiers are never sent anywhere.
+                No accounts. Your notifications, contacts, calendar, files, what you type in Search and your
+                phone’s identifiers are never sent anywhere.
+              </p>
+            </li>
+            <li>
+              <h3>Usage data, anonymous and yours to turn off</h3>
+              <p>
+                Once a day Chronotif sends counts (how often the panel opened, never what was in it),
+                how fast the panel opened, your settings, and your phone’s model, Android version and
+                country to PostHog’s servers in the EU, and after a crash, where in Chronotif’s code it
+                happened. It carries a random ID made for this
+                install, not your name, account or phone’s identifiers, and PostHog discards your IP
+                address. Turn it off under <em>Settings → Privacy and about → Usage data</em>: it
+                sends one last note that it was turned off, deletes the ID and stays silent.
+                <a href="https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md">What Chronotif sends</a>
+                lists every field.
               </p>
             </li>
             <li>
               <h3>Almost nothing stored</h3>
               <p>
-                Notifications are mirrored in memory only. The time of your last check and your
-                settings are the only things saved, in app-private storage excluded from backups.
+                Notifications are mirrored in memory only. The time of your last check, when the
+                last few apps notified (for Search, never what they said), your settings and Usage
+                data waiting to be sent are the only things saved, in app-private storage excluded
+                from backups.
               </p>
             </li>
             <li>
               <h3>Lock-screen rules respected</h3>
               <p>
-                Follows Android’s lock-screen settings. Secret notifications aren’t shown, private ones
-                are redacted when your settings say so, and opening, actions and replies always go
-                through the system unlock first.
+                Follows Android’s lock-screen settings. Secret notifications aren’t shown and private ones
+                are redacted when your settings say so. Replies and buttons that work in the background
+                run while locked, unless the app asks for an unlock; opening an app always goes through
+                the system unlock first.
               </p>
             </li>
             <li>
@@ -372,17 +476,25 @@
               </p>
             </li>
             <li>
-              <h3>Updates are opt-in</h3>
+              <h3>Four connections, each one switchable</h3>
               <p>
-                The only network code is an optional update check, off by default. Once a day, or when
+                Chronotif connects to the internet for four things on its own, and you can turn off each.
+                Search's currency conversion, on unless you turn it off, downloads the European Central
+                Bank's public daily rates when you type a currency and newer ones are out, and sends
+                nothing you type. Search's Definitions, off until you turn them on, download a dictionary
+                (Open English WordNet) once from GitHub, and words are then looked up on the phone. The
+                update check, on unless you turn it off, is the third. Once a day, or when
                 you tap <em>Check for updates</em>, it reads the public release list on GitHub and
                 downloads the new APK. The request includes only the app’s version, though like any
-                download, GitHub sees your IP address.
+                download, GitHub sees your IP address. Usage data, on unless you turn it off, is the
+                fourth. Apart from those, only <a href="/feedback">Feedback</a> you write and send
+                yourself leaves the phone.
               </p>
             </li>
           </ul>
           <p class="note">
-            This website has no cookies, analytics or third-party requests either.
+            This website has no cookies or third-party requests, except Cloudflare’s Turnstile bot
+            check on the feedback form.
           </p>
         </div>
       </section>
@@ -514,11 +626,11 @@
               </p>
             </li>
             <li>
-              <h3>Turn on updates <span class="optional">optional</span></h3>
+              <h3>Let updates install <span class="optional">optional</span></h3>
               <p>
-                In <em>Updates</em>, switch on <em>Update automatically</em>. If you also allow
-                <em>Install unknown apps</em> for Chronotif (Android 12+), updates install without
-                asking; otherwise a notification asks you to confirm each one.
+                Chronotif updates itself. Tap <em>Allow installs</em> on its notice in Settings to allow
+                <em>Install unknown apps</em> (Android 12+), and updates install without asking;
+                otherwise a notification asks you to confirm each one.
               </p>
             </li>
           </ol>
@@ -550,8 +662,9 @@
                 Android 11 or newer. The setup notes and screenshots come from Xiaomi phones (Poco X3
                 NFC and Xiaomi 17T Pro), and setup includes shortcuts for Xiaomi’s extra permissions.
                 Other devices are less tested so far. If something doesn’t work on yours,
-                <a href="https://github.com/nagarete/chronotif/issues">open an issue</a> with your
-                device and Android version.
+                <a href="/feedback">send feedback</a> (Settings → <em>Send feedback</em> in the app
+                adds your device and Android version), or
+                <a href="https://github.com/nagarete/chronotif/issues">open an issue</a> on GitHub.
               </p>
             </details>
             <details>
@@ -565,10 +678,12 @@
             <details>
               <summary>How do updates work?</summary>
               <p>
-                Turn on <em>Update automatically</em> and Chronotif checks GitHub Releases once a day.
-                When there’s a newer version, it downloads the APK, verifies it against the release’s
-                <code>.sha256</code> file and installs it. <em>Check for updates</em> does the same on
-                demand, and you can always install a newer APK from Releases by hand. Android only
+                Chronotif checks GitHub Releases once a day and downloads a newer version (under
+                1 MB) on any network, verified against the release’s <code>.sha256</code> file.
+                <em>Install updates by themselves</em> is on unless you turn it off: it installs
+                without asking where Android allows it. Otherwise a notification asks, and a tap
+                installs it; on Stable it reminds you each day until you do. <em>Check for updates</em> works on demand, on any
+                network, and you can always install a newer APK from Releases by hand. Android only
                 accepts an update signed with the same key as the installed app.
               </p>
               <p>
@@ -589,10 +704,16 @@
               <summary>How does it work with the lock screen?</summary>
               <p>
                 The lock-screen view is shown on top of the system lock screen, which stays locked
-                underneath. You may briefly see the system lock screen as the screen turns on. Tap
-                outside a notification or swipe up, then use your fingerprint, face or PIN to unlock;
-                press back to reveal the system lock screen. Left untouched for 10 seconds, it steps
-                aside so the screen turns off as quickly as it normally would.
+                underneath. You may briefly see the system lock screen as the screen turns on. The
+                clock comes first, with what’s new in a pile at the bottom: tap its top notification to open
+                just that one, or tap the count under it or drag it up to see everything. Tap outside a notification or swipe up from the bottom, then use your fingerprint,
+                face or PIN to unlock; press back to put the list away, and again to reveal the
+                system lock screen. Double-tap an empty part to turn the screen off, as on your
+                phone’s own lock screen, or tap the clock or the date to unlock straight into your
+                alarms or calendar.
+                Press and hold a bottom corner for the flashlight or the camera, or set the corners
+                to the QR scanner (with Google Lens), Do Not Disturb or an app. Left untouched, it stays until the screen turns off, as
+                quickly as it normally would.
                 It follows Android’s lock-screen privacy settings, never covers a ringing call or an
                 alarm, and doesn’t appear at all if Android’s <em>show notifications on lock
                 screen</em> is off. You can also turn it off in Chronotif.
@@ -629,6 +750,19 @@
               <p>
                 A few apps, mostly banking apps, refuse input while any overlay is on screen. Turn off
                 the edge handle in Chronotif and use the Quick Settings tile instead.
+              </p>
+            </details>
+            <details>
+              <summary>Does Chronotif collect any data?</summary>
+              <p>
+                Only anonymous Usage data, from version 0.2.7: counts of what you use, how fast the
+                panel opens, your settings, your phone’s model, Android version and country, and crash reports.
+                Never your notifications, which apps notify you, your contacts, calendar or anything you
+                type in Search, and nothing that identifies you or your phone. It helps us see which
+                features people use and what breaks on which phones. It’s on unless you turn it off
+                under <em>Settings → Privacy and about</em>, and
+                <a href="https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md">What Chronotif sends</a>
+                lists every field.
               </p>
             </details>
             <details>
@@ -670,7 +804,9 @@
         <nav aria-label="Project">
           <ul class="footer__links">
             <li><a href="https://github.com/nagarete/chronotif">Source code</a></li>
-            <li><a href="https://github.com/nagarete/chronotif/releases">Releases</a></li>
+            <li><a href="/releases">Release notes</a></li>
+            <li><a href="https://github.com/nagarete/chronotif/releases">Releases on GitHub</a></li>
+            <li><a href="/feedback">Send feedback</a></li>
             <li><a href="https://github.com/nagarete/chronotif/issues">Issues</a></li>
             <li><a href="https://github.com/nagarete/chronotif/blob/main/CONTRIBUTING.md">Contributing</a></li>
             <li><a href="https://github.com/nagarete/chronotif/blob/main/SECURITY.md">Security</a></li>

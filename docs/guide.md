@@ -16,7 +16,7 @@ Setup help, notification behaviour, privacy rules, and development details.
 | Lock-screen view | Shown over the locked keyguard when the screen turns on | Started only on screen-on |
 
 No foreground service, wakelocks or alarms. The only scheduled work is the once-a-day update
-check, and only if you turn it on.
+check, on any network, and an install that waits for the battery not to be low.
 
 ### What counts as a "meaningful check"
 
@@ -40,8 +40,11 @@ storage and excluded from backups.
   when Android's *hide sensitive content* setting is on, or when you turn on
   *Hide sensitive content* in Chronotif.
 - If Android's *show notifications on lock screen* is off, the lock-screen view never appears.
-- Opening, actions and replies always go through the system unlock first. Swiping a
-  notification away doesn't.
+- Replies and buttons that work in the background run while locked, unless the app marks them
+  as needing an unlock (ADR 0013). Opening an app, from a card or a button, always goes through
+  the system unlock first; before Android 12, which can't tell which buttons open an app, every
+  button but a reply asks to unlock. Swiping a notification away doesn't. Redacted cards show no
+  reply or buttons.
 - It never covers a ringing call or an alarm/call screen.
 
 ## Install
@@ -88,16 +91,23 @@ and nightlies from [the release list](https://github.com/nagarete/chronotif/rele
 v0.2.2 and older have no channel setting. Install a nightly APK once to opt into Nightly.
 Older updaters ignore nightly tags and continue to receive stable versions.
 
-Turn on *Settings → Updates → Update automatically* and Chronotif checks GitHub Releases once
-a day. When there's a newer version it downloads the APK, checks it against the release's
-`.sha256` file and installs it:
+Chronotif checks GitHub Releases once a day, on any network; the check reads a few kilobytes.
+A newer version downloads on any network: the APK is under 1 MB (ADR 0027). A download cut
+short by losing the network tries again later. The APK is checked against the release's
+`.sha256` file, then:
 
-- If **Install unknown apps** is allowed for Chronotif (Android 12+), the update installs
-  silently and you get an "updated" notification.
-- Otherwise you get an "update available" notification. Tap it to confirm the install.
+- If *Settings → Updates → Install updates by themselves* is on (it is unless you turn it off)
+  and **Install unknown apps** is allowed for Chronotif (Android 12+), the update installs
+  silently once the battery isn't low, and you get an "updated" notification.
+- Otherwise an **Update available** notification asks you to install it, and one tap does. On
+  Stable it comes back each day until the update is installed; on Nightly it shows once per
+  build, since a new one comes most days.
 
-*Check for updates* does the same thing on demand. The check reads the public release list
-and sends nothing about you or your notifications. Android only accepts an update signed with
+*Settings → Updates* warns when notifications are off, since then Update available can't reach you.
+
+*Check for updates* does the same thing on demand, on any network. The check reads the public release pages
+on github.com and sends nothing about you or your notifications. If GitHub is limiting
+requests from your network, the check says so; try again later or on another network. Android only accepts an update signed with
 the same key as the installed app, so a tampered APK can't install.
 
 Updating from **v0.1.0** has to be done by hand once: uninstall it, then install the new
@@ -199,10 +209,35 @@ To open Chronotif in fullscreen, use the Quick Settings tile, or turn off the ed
 - **Reply**: expand, tap the reply action, type, send.
 - **Lock screen**: tap outside a card or swipe up (or use fingerprint/face) to unlock; back
   reveals the system lock screen. Left untouched, Chronotif stays visible until Android puts the
-  display to sleep, without a timed handoff to the stock lock screen. This follows the device's
-  display timeout, which can be longer than the stock lock-screen timeout.
-  *Settings → Lock screen* chooses Off / *When something is new* (default) /
-  *Whenever there are notifications*.
+  display to sleep, without a timed handoff to the stock lock screen. This follows the stock lock
+  screen's short timeout, not the device's longer display timeout. Double-tap empty space to turn
+  the screen off: it goes black at once and the display sleeps a few seconds later (ADR 0014).
+  Tap the clock for your alarms or the date for your calendar; both ask you to unlock first.
+  *Settings → Lock screen* chooses Off / *When something is new* /
+  *Whenever there are notifications* (default; installs from before 0.2.7 keep *When something is new*), and *Double-tap to sleep* (on by default) turns the
+  double tap off.
+- **Search**: find and open apps, do quick math, convert units, check the time in another city,
+  convert currencies, find a contact or calendar event, jump to a Settings page, or hand anything else to your browser, all without the accessibility
+  service. Pull down at the top of the panel or the lock-screen view, hold the edge handle, tap the
+  *Search* Quick Settings tile or home-screen widget, or long-press Chronotif's icon and pick
+  *Search*. Before you type, it suggests the four apps that notified most recently. Tap an answer
+  to copy it. On the lock screen, opening anything asks you to unlock first. Contacts and events
+  show while locked unless the lock screen hides sensitive content; then they stay hidden until
+  you unlock. *Settings → Search* turns the pull-down off, picks the web
+  search engine, turns currency rates off (on for new installs, off for installs from before 0.2.7 until turned on), and turns on contacts, calendar events and calling from Search, each off until you allow it.
+  It opens with a checklist of those steps and the Search widget, each with *Not now*, and offers
+  the Search tile as an optional extra.
+- **Header**: the clock and date at the top of the panel, with a settings gear at the end. Tap the
+  clock to open your alarms, the date to open your calendar, or the gear to open Android's
+  Settings; tapping elsewhere in the header closes the panel.
+  *Settings → Panel → Header* turns the clock off (then only the date shows), sets its size
+  (32–64 sp, growing with the system font size), puts the date under or beside the clock (lined
+  up at the top, center or bottom), and chooses whether the weekday and year show and whether
+  names are full or short, and hides the gear. 12/24-hour time follows Android's setting, and the date's order
+  follows your language. A date that doesn't fit beside the clock moves under it.
+- **Tutorial**: *Settings → Tutorial* runs the real panel with made-up notifications, a step at a
+  time, each with Back and Continue: Notifications, then Search, then the Lock screen on a stand-in. Your own notifications are hidden meanwhile and nothing reaches
+  an app or counts as a check. The step you left at is kept.
 - **Turn it off**: switch off *Settings → Chronotif is on* to hide the edge handle, status-bar
   swipe and lock-screen view without uninstalling. Your handle and lock-screen settings are kept for when
   you turn it back on. The Quick Settings tile shows "Off" and still opens the panel.
@@ -228,6 +263,7 @@ works **alongside** them:
 - On stock Android 8+, the system posts "Chronotif is displaying over other apps". Long-press it
   to turn that notification off.
 - Custom notification layouts (RemoteViews) are rendered from their text, not pixel-for-pixel.
+  When such a notification has no large icon, the biggest photo inside its layout shows instead.
 - Apps that refuse input while *any* overlay is on screen (rare, mostly banking) may complain.
   Disable the edge handle and the status-bar swipe, and use the tile instead.
 
@@ -254,10 +290,13 @@ so losing it means every user has to uninstall and reinstall.
 
 ### Releasing on GitHub
 
-`.github/workflows/build.yml` builds and tests pushes to main and pull requests. Published
+`.github/workflows/build.yml` builds and tests pushes to main and pull requests, except those
+that only touch `website/` (`website.yml` builds and deploys those; see `website/README.md`). Published
 APKs require these repository secrets: `KEYSTORE_B64` (`base64 -w0 release.jks`),
 `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Both channels use this same signing key.
-Each release includes an APK and its SHA-256 checksum.
+Each release includes an APK and its SHA-256 checksum, named `chronotif-<tag>.apk` and
+`chronotif-<tag>.apk.sha256`. The in-app updater builds the download URLs from the tag, so keep
+these names.
 
 `versionName` in `app/build.gradle.kts` is the next stable version. Nightlies append
 `-nightly.<build>` and use tags `nightly-<version>-<build>`. Their version codes increase with
@@ -267,14 +306,16 @@ it can replace its nightlies. Build numbers must be 1 through 9998.
 At 01:00 Asia/Jakarta each day, CI publishes a nightly from main if its commit changed since
 the last nightly. You can also run the build workflow manually to publish a nightly from a
 selected branch. Scheduled and manual builds use the workflow run number. GitHub only runs
-the schedule once this workflow is on the default branch.
+the schedule once this workflow is on the default branch. To hold changes back from nightly users,
+pause the schedule with `gh variable set NIGHTLY_PAUSED --body true` and resume it with
+`gh variable delete NIGHTLY_PAUSED`. While paused, manual runs and pushed tags still publish.
 
 To publish a specific commit as a nightly, commit it and push a tag with an unused build
 number greater than previous nightlies for the same version:
 
 ```sh
-git tag nightly-0.2.5-1
-git push origin nightly-0.2.5-1
+git tag nightly-0.3.3-1
+git push origin nightly-0.3.3-1
 ```
 
 To build that nightly locally:
@@ -283,16 +324,47 @@ To build that nightly locally:
 ./gradlew testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=1
 ```
 
+Release notes for chronotif.com/releases live in `website/src/releases.json`, written for people
+using the app, not as a list of pull requests. `next` describes the coming stable: add to it in
+the same pull request as a user-visible change that lands on main. Before tagging stable, move
+`next` into the top of `stable` with that day's date (`YYYY-MM-DD`, UTC) and remove `next` until
+there's something new to say. The website redeploys after each published release, so the notes
+must be on main when the tag is pushed. A release video goes in `website/public/video/` as
+`release-<version>.mp4` with a `-poster.webp` beside it, or as numbered parts listed under the
+entry's `videos` (see `website/video/README.md`); the entry shows a video only once its file exists.
+
+The app bundles the same file and shows its notes as What's new after an update, one line at a
+time: a line added since the last build shows as new, and so does a reworded one. Reword a line
+only when it's worth showing again.
+
 To publish stable, push a tag matching `versionName`:
 
 ```sh
-git tag v0.2.5
-git push origin v0.2.5
+git tag v0.3.3
+git push origin v0.3.3
 ```
 
 Stable releases are marked as GitHub's latest release, including 0.x versions. Nightlies are
 prereleases and never replace that link. After publishing stable, bump `versionName` to the
-next patch version before publishing more nightlies. v0.2.4 is the current stable release.
+next patch version before publishing more nightlies. v0.3.2 is the current stable release.
+
+### The dictionary for Definitions
+
+Search's Definitions download one file from this repo's releases (ADR 0026), built from an
+[Open English WordNet](https://github.com/globalwordnet/english-wordnet/releases) release:
+
+```sh
+python3 -I tools/definitions/build.py english-wordnet-2025.xml.gz out/
+gh release create definitions-oewn-2025 out/definitions-oewn-2025.db.gz --prerelease --latest=false \
+  --title "Dictionary for Definitions (Open English WordNet 2025)" \
+  --notes "Open English WordNet 2025, CC BY 4.0, https://en-word.net. Downloaded by Chronotif when Definitions is turned on."
+```
+
+It must be a prerelease: the stable updater follows `/releases/latest`, and a dictionary release
+there would hide the app's. Never replace a published file; the app pins its SHA-256. For a newer
+WordNet, build it, publish it under a new tag, and change `VERSION`, `SHA256`, `DOWNLOAD_BYTES` and
+`INSTALLED_BYTES` in `Dictionary.kt` from what the script prints. Phones with Definitions on fetch
+it on Wi-Fi after the update, and keep the old one until then.
 
 ## Code map
 
@@ -300,13 +372,23 @@ next patch version before publishing more nightlies. v0.2.4 is the current stabl
 app/src/main/java/app/chronotif/
   core/Attention.kt     pure attention model: NEW/EARLIER split, stacks, arrival tracking (unit-tested)
   NotifStore.kt         in-memory mirror of active notifications
+  CardSource.kt         where the panel and lock-screen list get notifications, their last check,
+                        and send what the user does: the real ones, or made-up samples that never reach Android
   ListenerService.kt    the notification listener; screen on/off/unlock events
   EdgeHandle.kt         edge overlay
   PanelTile.kt          Quick Settings tile
   LockPolicy.kt         when the lock view appears and what it may reveal
+  FingerprintSensor.kt  where an under-display fingerprint sensor is, so the lock view keeps clear of it
+                        (core/FingerprintSpot.kt does the sums)
   Content.kt            extracting text/messages/pictures from notifications; app labels & icons
   Act.kt                open / dismiss / action / inline reply
-  Updater.kt            opt-in self-update from GitHub Releases (the only network code)
+  Updater.kt            Updates from GitHub Releases: daily check, download, install (network code)
+  ExchangeRates.kt      ECB daily rates for Search's currency, on by default (network code);
+                        res/xml/network_security_config.xml trusts the ECB's root on older Androids
+  Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
+                        core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file
+  UsageData.kt          Usage data sent to PostHog, on unless turned off (the fourth network code;
+                        docs/usage-data.md lists every field, core/Usage.kt the counts)
   core/Version.kt       version comparison and checksum parsing (unit-tested)
   ui/NotifList.kt       renders sections with keyed view reuse (shared by panel and lock view)
   ui/CardView.kt        notification card and collapsed stack

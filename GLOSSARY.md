@@ -9,7 +9,7 @@ Chronotif's notification screen, opened on demand on top of whatever is in use. 
 _Avoid_: Shade (the system's), drawer
 
 **New**:
-Notifications that brought new activity since the user's last meaningful check. For a conversation, only its messages that arrived since that check are New.
+Notifications that brought new activity since the user's last meaningful check. For a conversation, only its messages that arrived since that check are New. A conversation whose New messages were all swiped away isn't New, even if checked messages remain.
 
 **Earlier**:
 Still-active notifications the user has already checked, receded but still newest first. A conversation folds into a Conversation stack, and one app's neighbouring cards fold into an App stack. A conversation can sit in New and Earlier at once, split by message.
@@ -36,15 +36,35 @@ _Avoid_: Picture (a non-conversation notification's single image, which opens th
 One card held up on its own over a dimmed screen by pressing and holding it: its full text, its Attachment large, and the app's buttons. Nothing in the app is opened or marked read.
 _Avoid_: Peek, long-press menu
 
+**Snooze**:
+Hiding a notification for a chosen time, from its Preview. Android hides it everywhere and posts it again when the time is up; it then counts as New.
+_Avoid_: Remind me, later
+
 **Wake session**:
 One continuous period from the display waking until it sleeps. Chronotif and the stock lock screen share this period.
+
+**Double-tap to sleep**:
+Double-tapping empty space on the lock-screen view puts the display to sleep, ending the Wake session, as double-tapping the stock lock screen does on phones that offer it. Like the display timing out, it is not a check.
+_Avoid_: Double-tap to lock (the phone is already locked), screen off
+
+**Lock-screen shortcut**:
+One of two buttons in the bottom corners of Chronotif's lock-screen view, each set by the user to the flashlight, the camera, the QR scanner, Do Not Disturb, an app, or nothing. Holding one uses it; a tap only says to hold. The stock lock screen's own shortcuts are a different thing and are covered while Chronotif's view shows.
+_Avoid_: Quick affordance, corner button, quick action
+
+**QR scanner**:
+Scanning a code with Google Lens, from a Lock-screen shortcut or the Chronotif QR scanner tile. Chronotif has no scanner of its own, so without Lens it isn't available.
+_Avoid_: Code scanner, Scanner (HyperOS's own)
 
 **Off**:
 Chronotif's standing surfaces (the edge handle, the status-bar swipe and the lock-screen view) are withheld. Notifications are still tracked and the panel can still be opened on purpose, e.g. from the Quick Settings tile. The user's surface settings are kept for when Chronotif is turned back on.
 _Avoid_: Disabled, Paused
 
+**Pile**:
+How the lock-screen view holds New at rest: below the clock, the newest card whole with the next ones as slivers behind it, still newest first. Unfolding it lays the same cards out in the same order. Its card can be opened on its own, as it would be in the list, while the rest stays folded. It is a resting state of the view, not a grouping.
+_Avoid_: Stack (Conversation and App stacks), Peek, compact view
+
 **Media player**:
-A playback control for an app that is playing or paused, shown above everything else. It stays while paused, until the app removes it, and never counts as New.
+A playback control for an app that is playing or paused, shown above everything else and never counted as New. On the lock-screen view at rest, the newest one shows its artwork large above it (ADR 0012). A paused or stopped Media player may be swiped away using Android's normal cancellation for clearable notifications, or the sending app's deleteIntent for protected media. The player stays visible if no real dismissal occurs. Active playback cannot be dismissed.
 _Avoid_: Now playing card
 
 **Running**:
@@ -54,3 +74,75 @@ _Avoid_: Ongoing, Background
 **Status-bar swipe**:
 Opening the panel by swiping down on, or tapping, the notification side of the status bar, in place of the system shade.
 _Avoid_: Top swipe, top-edge gesture
+
+**Edge handle**:
+A small handle on the side of the screen, in a shape and style the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
+_Avoid_: Edge bar, sidebar, handle strip
+
+**Handle gesture**:
+One of the ways to touch the edge handle that the user can give an action: tap, double-tap, hold, swipe down, swipe up or swipe inward.
+_Avoid_: Trigger, binding, shortcut
+
+**Handle action**:
+What a Handle gesture does: open the Panel or Search, Sleep, one of the Lock-screen shortcut's actions, or nothing.
+_Avoid_: Shortcut, command, binding
+
+**Sleep**:
+The Handle action that turns the display off from whatever is on screen, ending the Wake session. Whether the phone then locks is the phone's own setting. Like the display timing out, it is not a check.
+_Avoid_: Lock, screen off
+
+**Search**:
+Opened by pulling down at the top of the Panel or the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
+_Avoid_: Spotlight, App search
+
+**Files**:
+What Search finds on the phone's storage by name: music, videos and photos, and documents too where Chronotif is allowed every file. Off until turned on in *Settings → Search*.
+_Avoid_: Media search, Documents
+
+**Definition**:
+What Search shows for an English word: its pronunciation and meanings, from a dictionary kept on the phone. Off until turned on in *Settings → Search*.
+_Avoid_: Dictionary, Word lookup, Look Up
+
+**Stable**:
+A tested release of Chronotif, tagged `vX.Y.Z`, and the update channel that receives only those. The default channel.
+_Avoid_: Production, latest
+
+**Nightly**:
+A build of the next Stable while it is still being tested, and the update channel that receives those builds.
+_Avoid_: Beta, preview, dev build
+
+**Auto-update**:
+Chronotif installing new builds of its channel, Stable or Nightly, without a tap, where Android allows it. On unless turned off; the setting reads *Install updates by themselves*.
+_Avoid_: Self-update, OTA, opt-in updater
+
+**Update available**:
+The notice that a newer build is downloaded and installs with one tap, when Auto-update is off or Android won't let it install without asking. On Stable it returns each day until installed; on Nightly it shows once per build.
+_Avoid_: Update prompt, nag
+
+**Release notes**:
+The plain-language account of what a Stable changed for the people using it, plus one entry for the next Stable while it is in Nightly. Changes that don't reach the app, such as website or build work, are left out.
+_Avoid_: Changelog, What's Changed (GitHub's generated list of pull requests)
+
+**Tutorial**:
+A hands-on run through Chronotif in the real Panel, with its own place in Settings above Tips, which says the same in writing. It comes in parts by topic, each taken on its own. Each step asks you to try one thing for real on sample cards from made-up people and apps, and shows when it worked. While a part runs, your own notifications are hidden, nothing reaches Android or another app, and nothing counts as a check.
+_Avoid_: Tour, Onboarding, Demo (demo mode is the debug build's setup for recording the promo video)
+
+**What's new**:
+The sheet over the Panel's cards on its first open after an update, listing the Release notes not shown before. While it shows, the Panel isn't seen, so it counts toward no check.
+_Avoid_: Changelog, update dialog
+
+**Usage data**:
+Anonymous counts, speeds, settings and crash reports Chronotif sends to improve the app, tied to a random install ID and the country, never to anything from notifications, contacts, calendar or Search. On unless turned off; turning it off sends one last note that it was turned off, then nothing.
+_Avoid_: Telemetry, Analytics, Tracking
+
+**Feedback**:
+A message a user writes and sends on purpose, from the app or the website, to the maintainer privately. It is never public; the maintainer files an issue from it when it needs work. It is not Usage data: nothing is sent until the user taps Send.
+_Avoid_: Bug report, Issue (an issue is public and lives on GitHub)
+
+**Support**:
+Paying the maintainer by choice, through Ko-fi, outside the app. It unlocks nothing and the app records nothing about it. Its place is the last section of Settings, which the Support sheet points to.
+_Avoid_: Donate, Tip, Premium, Pro (nothing is paid for)
+
+**Support sheet**:
+The sheet that now and then slides up over Settings, never over the Panel or the lock screen, asking whether Chronotif is worth supporting and leading to the Support section. Closing it costs nothing.
+_Avoid_: Donation popup, Nag, Toast

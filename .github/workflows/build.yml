@@ -1,10 +1,22 @@
 name: build
 
 on:
+  # Changes that only touch the website skip the Android build; website.yml checks them.
+  # releases.json is bundled into the APK, so it still runs this. Tag pushes ignore paths.
   push:
     branches: [main]
     tags: ["v*", "nightly-*"]
+    paths:
+      - "**"
+      - "!website/**"
+      - "website/src/releases.json"
+      - "!.github/workflows/website.yml"
   pull_request:
+    paths:
+      - "**"
+      - "!website/**"
+      - "website/src/releases.json"
+      - "!.github/workflows/website.yml"
   schedule:
     - cron: "0 18 * * *" # 01:00 Asia/Jakarta
   workflow_dispatch:
@@ -21,6 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.release.outputs.publish }}
     env:
       KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
     steps:
@@ -32,6 +46,8 @@ jobs:
         id: release
         env:
           EVENT: ${{ github.event_name }}
+          # Repository variable: "true" stops the nightly schedule from publishing. Manual runs and tags still do.
+          NIGHTLY_PAUSED: ${{ vars.NIGHTLY_PAUSED }}
         run: |
           set -euo pipefail
           version=$(sed -n 's/^ *versionName = "\([0-9.]*\)"/\1/p' app/build.gradle.kts)
@@ -53,6 +69,10 @@ jobs:
             if [[ "$EVENT" == schedule ]]; then
               previous=$(git for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/nightly-*')
               if [[ -n "$previous" && "$(git rev-parse "$previous^{commit}")" == "$GITHUB_SHA" ]]; then
+                publish=false
+              fi
+              if [[ "${NIGHTLY_PAUSED:-}" == true ]]; then
+                echo "::notice::Nightly schedule paused (NIGHTLY_PAUSED=true)"
                 publish=false
               fi
             fi
@@ -131,3 +151,11 @@ jobs:
           fi
           gh release create "$TAG" "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
             --title "$title" --generate-notes "${flags[@]}"
+
+  # chronotif.com bakes the stable and nightly downloads in at build time, so redeploy it
+  # whenever a release is published.
+  website:
+    needs: build
+    if: needs.build.outputs.published == 'true'
+    uses: ./.github/workflows/website.yml
+    secrets: inherit

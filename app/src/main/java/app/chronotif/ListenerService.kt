@@ -12,11 +12,11 @@ import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import app.chronotif.ui.LockActivity
 
 /**
- * The only long-lived component. Bound by the system while notification access is granted;
- * purely event-driven (no polling, timers, wakelocks or foreground service).
+ * Bound by the system while notification access is granted; purely event-driven (no polling, timers, wakelocks or foreground service).
  */
 class ListenerService : NotificationListenerService() {
 
@@ -38,7 +38,11 @@ class ListenerService : NotificationListenerService() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> if (LockPolicy.shouldShow(context)) showLockView()
-                Intent.ACTION_SCREEN_OFF -> LockSession.reset()
+                Intent.ACTION_SCREEN_OFF -> {
+                    LockSession.reset()
+                    UsageData.flush()
+                    Prefs.flushNotified()
+                }
                 Intent.ACTION_USER_PRESENT -> LockSession.unlocked()
             }
         }
@@ -52,6 +56,8 @@ class ListenerService : NotificationListenerService() {
             null
         }
         NotifStore.connect(active, currentRanking)
+        // The first panel after an update or restart would otherwise read every app's icon and name.
+        Apps.warm(this, NotifStore.visible())
         if (!receiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -64,6 +70,17 @@ class ListenerService : NotificationListenerService() {
             receiverRegistered = true
         }
         refreshHandle()
+    }
+
+    /** Reloads every active notification, e.g. after demo mode stops dropping them. */
+    fun resync() {
+        val active = try {
+            activeNotifications
+        } catch (_: SecurityException) {
+            null
+        }
+        NotifStore.connect(active, currentRanking)
+        Apps.warm(this, NotifStore.visible())
     }
 
     override fun onListenerDisconnected() {
@@ -79,6 +96,7 @@ class ListenerService : NotificationListenerService() {
     }
 
     private fun teardown() {
+        Prefs.flushNotified()
         if (instance === this) instance = null
         if (receiverRegistered) {
             unregisterReceiver(screenReceiver)
@@ -90,6 +108,8 @@ class ListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         NotifStore.post(sbn, rankingMap)
+        // Only what arrived: the rest were warmed as they came, or on connecting.
+        NotifStore.get(sbn.key)?.let { Apps.warm(this, listOf(it)) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
@@ -123,7 +143,8 @@ class ListenerService : NotificationListenerService() {
                 Intent(this, LockActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
             )
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            Log.w("ListenerService", "Couldn't show the lock-screen view", e)
         }
     }
 }

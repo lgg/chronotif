@@ -44,4 +44,69 @@ class PanelHeaderAlignmentTest {
             controller.destroy()
         }
     }
+
+    @Test fun clockSizeAndFormatsPersist() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Prefs.headerClockSize = 112
+        Prefs.headerClockFormat = Prefs.CLOCK_FORMAT_24
+        Prefs.headerShortWeekday = true
+        Prefs.headerShortMonth = false
+        Prefs.init(ctx)
+        assertEquals(112, Prefs.headerClockSize)
+        assertEquals(Prefs.CLOCK_FORMAT_24, Prefs.headerClockFormat)
+        assertEquals(true, Prefs.headerShortWeekday)
+        assertEquals(false, Prefs.headerShortMonth)
+        assertEquals("HH:mm" to "HH:mm", PanelHeader.timePatterns(Prefs.CLOCK_FORMAT_24))
+        assertEquals("h:mm" to "h:mm", PanelHeader.timePatterns(Prefs.CLOCK_FORMAT_12))
+        assertEquals("h:mm" to "H:mm", PanelHeader.timePatterns(Prefs.CLOCK_FORMAT_SYSTEM))
+        Prefs.headerClockSize = 200
+        assertEquals(112, Prefs.headerClockSize)
+    }
+
+    @Test fun legacyHeaderSettingsAreReadWithoutLosingExplicitNewValues() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit()
+            .putInt("header_clock_size_sp", 100)
+            .putBoolean("header_full_weekday", false)
+            .putBoolean("header_full_month", true)
+            .putBoolean("header_use_system_time_format", false)
+            .putBoolean("header_override_24_hour", false).commit()
+        assertEquals(100, Prefs.headerClockSize)
+        assertEquals(true, Prefs.headerShortWeekday)
+        assertEquals(false, Prefs.headerShortMonth)
+        assertEquals(Prefs.CLOCK_FORMAT_12, Prefs.headerClockFormat)
+        Prefs.headerShortWeekday = false
+        assertEquals(false, Prefs.headerShortWeekday)
+    }
+
+    @Test fun measuredInkAlignmentReservesRoomForBothChildren() {
+        val ctx = RuntimeEnvironment.getApplication()
+        for (size in listOf(32f, 76f, 112f)) {
+            for (align in listOf(Prefs.DATE_ALIGN_TOP, Prefs.DATE_ALIGN_CENTER, Prefs.DATE_ALIGN_BOTTOM)) {
+                val clock = android.widget.TextView(ctx).apply {
+                    text = "05:41"; textSize = size; includeFontPadding = false
+                    setTextColor(android.graphics.Color.BLACK)
+                }
+                val date = android.widget.TextView(ctx).apply {
+                    text = "Wednesday, December 2"; textSize = 15f; includeFontPadding = false
+                    setTextColor(android.graphics.Color.BLACK)
+                }
+                val row = ClockDateRow(ctx, clock, date, true, align)
+                row.measure(android.view.View.MeasureSpec.makeMeasureSpec(2000, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+                row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+                assertEquals(true, row.beside)
+                val c = row.referenceGlyphInk(clock, true)!!
+                val d = row.referenceGlyphInk(date, false)!!
+                val delta = when (align) {
+                    Prefs.DATE_ALIGN_TOP -> clock.top + c.first - date.top - d.first
+                    Prefs.DATE_ALIGN_BOTTOM -> clock.top + c.last - date.top - d.last
+                    else -> (2 * clock.top + c.first + c.last) - (2 * date.top + d.first + d.last)
+                }
+                org.junit.Assert.assertTrue(kotlin.math.abs(delta) <= 1)
+                org.junit.Assert.assertTrue(clock.top >= 0 && date.top >= 0 &&
+                    clock.bottom <= row.height && date.bottom <= row.height)
+            }
+        }
+    }
 }

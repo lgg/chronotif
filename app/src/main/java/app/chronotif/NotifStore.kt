@@ -28,12 +28,20 @@ class Entry(
     val isSummary get() = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
     /** Includes the system's auto-grouping, so its empty summaries can be hidden too. */
     val groupId: String? get() = if (sbn.isGroup) sbn.groupKey else null
+    /** A made-up notification Chronotif draws itself, as the Tutorial does: never Android's, so nothing acts on it there. */
+    val isSample: Boolean get() = pkg.startsWith(SAMPLE_PREFIX)
+
+    companion object {
+        /** The package prefix of made-up notifications. */
+        const val SAMPLE_PREFIX = "app.chronotif.sample."
+    }
 }
 
 /**
  * In-memory mirror of the active notifications, fed by [ListenerService].
  * Everything runs on the main thread (listener callbacks are delivered there).
- * Nothing here is persisted.
+ * The entries live only in memory; [put] keeps when each app last notified, and reads returning
+ * snoozes, through [Prefs].
  */
 object NotifStore {
     private val entries = LinkedHashMap<String, Entry>()
@@ -61,6 +69,7 @@ object NotifStore {
         for (e in entries.values) if (!e.isSummary) e.groupId?.let(groupsWithChildren::add)
         return entries.values.filter { e ->
             e.pkg != BuildConfig.APPLICATION_ID &&
+                !DemoMode.hides(e.pkg) &&
                 !e.ranking.isSuspended &&
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
@@ -68,16 +77,28 @@ object NotifStore {
         }
     }
 
-    /** A conversation whose every message was swiped away isn't New: there's nothing left to show. */
+    /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
     fun newCount(): Int {
         val lastCheck = Prefs.lastCheck
-        return visible().count { Attention.isNew(it, lastCheck) && !allHidden(it) }
+        return visible().count { showsNew(it, lastCheck) }
     }
 
-    private fun allHidden(e: Entry): Boolean {
-        val h = hidden[e.key] ?: return false
+    /**
+     * Whether [e] shows something in New, as the list draws it ([Attention.showsNew]): a
+     * conversation whose New messages were all swiped away doesn't, even with checked ones left.
+     */
+    fun showsNew(e: Entry, lastCheck: Long): Boolean {
+        if (!Attention.isNew(e, lastCheck)) return false
+        // Nothing swiped away: a New notification always shows its newest message in New.
+        val h = hidden[e.key] ?: return true
+        return Attention.showsNew(e, lastCheck, Content.incoming(e.n), time = { it.time }, hidden = { it.id in h })
+    }
+
+    /** Whether [e] shows anything at all: not a conversation whose every message was swiped away. */
+    fun showsAnything(e: Entry): Boolean {
+        val h = hidden[e.key] ?: return true
         val ids = Content.incomingIds(e.n)
-        return ids.isNotEmpty() && h.containsAll(ids)
+        return ids.isEmpty() || !h.containsAll(ids)
     }
 
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
@@ -133,15 +154,29 @@ object NotifStore {
         }
     }
 
+    /** Demo mode: forgets everything it hides, so nothing can draw a real notification. */
+    fun dropDemoHidden() {
+        entries.values.removeAll { DemoMode.hides(it.pkg) }
+        changed()
+    }
+
     private fun put(sbn: StatusBarNotification, map: RankingMap) {
+        if (DemoMode.hides(sbn.packageName)) return
         val n = sbn.notification
         val live = Content.kind(sbn) != Kind.NOTIFICATION
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
-        val alertTime = clock.onPosted(sbn.key, sbn.postTime, Content.signature(n), quiet,
+        // Back from a snooze: Android reposts it with its old post time, but it arrives now.
+        val returned = Prefs.unsnooze(sbn.key)
+        val postTime = if (returned) maxOf(sbn.postTime, System.currentTimeMillis()) else sbn.postTime
+        val alertTime = clock.onPosted(sbn.key, postTime, Content.signature(n), quiet,
             conversation = !live && Content.isConversation(n),
-            message = Content.incomingMessage(n))
+            message = Content.incomingMessage(n), returned = returned)
         entries.remove(sbn.key)
-        entries[sbn.key] = Entry(sbn, rankingOf(sbn.key, map), alertTime)
+        val e = Entry(sbn, rankingOf(sbn.key, map), alertTime)
+        entries[sbn.key] = e
+        // Search suggests the apps that notified most recently; calls, players, Running and
+        // Chronotif itself aren't suggestions.
+        if (e.kind == Kind.NOTIFICATION && e.pkg != BuildConfig.APPLICATION_ID) Prefs.notified(e.appId, alertTime)
     }
 
     private fun rerank(map: RankingMap) {

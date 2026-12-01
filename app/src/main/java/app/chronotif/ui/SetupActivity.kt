@@ -6,8 +6,17 @@ import android.app.Activity
 import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,29 +25,73 @@ import android.service.notification.NotificationListenerService
 import android.service.quicksettings.TileService
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import app.chronotif.BuildConfig
+import app.chronotif.EdgeHandle
 import app.chronotif.ListenerService
 import app.chronotif.PanelTile
+import app.chronotif.FingerprintSensor
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.SearchSetup
+import app.chronotif.Tutorial
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Updater
+import app.chronotif.UsageData
+import app.chronotif.core.SettingMatch
+import app.chronotif.core.SupportAsk
+import kotlin.math.abs
 
-/** One-time setup and settings. Not needed in daily use. */
+/**
+ * Setup and settings, not needed in daily use. Each section is its own page, and a drawer lists the
+ * sections in groups. On a narrow screen the page has the full width and the drawer slides in over
+ * it from the menu button; on a wide one the drawer stays open beside the page. Settings reopen on
+ * the last section, or on General while a permission is missing.
+ *
+ * The look is Material 3: settings sit in rows joined into rounded groups, in colours taken from
+ * the wallpaper ([M3]). General starts with the setup checklist, and Search with its own ([SearchSetup]).
+ */
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
 
+    private enum class Section(val title: Int, val icon: Int) {
+        GENERAL(R.string.setup_general, R.drawable.ic_section_general),
+        TUTORIAL(R.string.setup_tutorial, R.drawable.ic_section_tutorial),
+        TIPS(R.string.setup_tips, R.drawable.ic_section_tips),
+        PANEL(R.string.setup_panel, R.drawable.ic_section_panel),
+        HANDLE(R.string.handle_enabled, R.drawable.ic_section_handle),
+        SWIPE(R.string.status_swipe_title, R.drawable.ic_section_swipe),
+        LOCK(R.string.setup_lock, R.drawable.ic_lock),
+        SEARCH(R.string.setup_search, R.drawable.ic_search),
+        UPDATES(R.string.setup_updates, R.drawable.ic_section_updates),
+        ABOUT(R.string.setup_about, R.drawable.ic_section_about),
+        FEEDBACK(R.string.setup_feedback, R.drawable.ic_section_feedback),
+        SUPPORT(R.string.setup_support, R.drawable.ic_section_support),
+    }
+
+    /** The open section's page content. */
     private lateinit var body: LinearLayout
+    private lateinit var page: ScrollView
+    /** Where the setting helpers add their rows: a [SettingGroup], or [body] between groups. */
+    private lateinit var target: LinearLayout
+    /** The sections, full height: over the page on a narrow screen, beside it on a wide one. */
+    private lateinit var drawer: View
+    private lateinit var rows: LinearLayout
+    private var drawerWidth = 0
+    private var scrim: View? = null
+    /** Wide enough for the drawer to stay beside the page rather than over it. */
+    private var wide = false
+    private var expanded = false
+    private var current = Section.GENERAL
     private val refreshers = ArrayList<() -> Unit>()
     private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", true) ||
         Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
@@ -46,37 +99,136 @@ class SetupActivity : Activity() {
     private companion object {
         /** A listener the system is still binding looks disconnected for a moment after launch. */
         const val SETTLE_MS = 2000L
+        /** How long after the first Back a second one leaves settings; a short toast's length. */
+        const val LEAVE_WINDOW_MS = 2000L
+        const val REQUEST_SEARCH_PERMISSION = 10
+        const val REQUEST_SPEECH = 1
+        /** Results shown at most; more means the query is too short to be useful. */
+        const val RESULTS = 30
+        /** Every field Usage data sends, for people using the app. */
+        const val USAGE_DATA_DOC = "https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md"
+        const val NEW_ISSUE = "https://github.com/nagarete/chronotif/issues/new/choose"
+        // The Play build leaves this link and the Support sheet out (ADR 0021).
+        const val KOFI = "https://ko-fi.com/nagarete"
     }
 
     private var settled = false
     private val settle = Runnable {
         settled = true
-        refreshers.forEach { it() }
+        refreshAll()
+    }
+
+    private val c by lazy { M3(this) }
+
+    /** Light or dark as picked in General, or as the system is: the whole screen, system parts too. */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        val night = when (Prefs.settingsTheme) {
+            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
+            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
+            else -> return
+        }
+        applyOverrideConfiguration(android.content.res.Configuration().apply {
+            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        })
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
+        window.decorView.setBackgroundColor(c.surface)
+        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        wide = resources.configuration.screenWidthDp >= 600
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(32))
+            setPadding(dp(16), 0, dp(16), dp(32))
         }
-        val scroll = ScrollView(this).apply { addView(body) }
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
+        target = body
+        page = ScrollView(this).apply {
+            addView(body)
+            isVerticalScrollBarEnabled = false
+        }
+        val main = FrameLayout(this).apply {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(searchBar(), Ui.lp(h = dp(56)).apply {
+                    setMargins(dp(12), dp(8), dp(12), dp(4))
+                })
+                addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+            }, FrameLayout.LayoutParams(-1, -1))
+            addView(searchLayer(), FrameLayout.LayoutParams(-1, -1))
+        }
+        rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(16), dp(12), dp(16))
+        }
+        drawer = Swipes(this, onRight = {}, onLeft = { if (!wide) expand(false) }).apply {
+            background = if (wide) GradientDrawable().apply { setColor(c.drawer) }
+            else GradientDrawable().apply {
+                setColor(c.drawer)
+                val r = dp(28).toFloat()
+                cornerRadii = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+                else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            }
+            addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(rows) })
+            elevation = if (wide) 0f else dp(16).toFloat()
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        drawerWidth = if (wide) dp(300) else minOf(dp(340), (resources.displayMetrics.widthPixels * 0.82f).toInt())
+        if (wide) row.addView(drawer, LinearLayout.LayoutParams(drawerWidth, -1))
+        row.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
+        val root = FrameLayout(this)
+        root.addView(row, FrameLayout.LayoutParams(-1, -1))
+        if (!wide) {
+            scrim = View(this).apply {
+                setBackgroundColor(0x52000000)
+                setOnClickListener { expand(false) }
+            }
+            root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+            root.addView(drawer, FrameLayout.LayoutParams(drawerWidth, -1))
+        }
+        root.setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            row.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            if (!wide) drawer.setPadding(bars.left, bars.top, 0, bars.bottom)
+            // Results, and a page's text fields (Send feedback), end above the keyboard.
+            val ime = maxOf(0, insets.getInsets(WindowInsets.Type.ime()).bottom - bars.bottom)
+            searchLayer.setPadding(0, 0, 0, ime)
+            page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, ime)
             insets
         }
-        setContentView(scroll)
-        build()
+        setContentView(root)
+        current = when {
+            missingPermission() -> Section.GENERAL
+            else -> Section.entries.firstOrNull { it.name == Prefs.settingsSection } ?: Section.GENERAL
+        }
+        expanded = wide
+        show(current)
+        renderDrawer()
+        applyExpanded(animate = false)
+        // A fresh open only: not a rotation or the theme's recreate, not mid-setup or mid-Tutorial.
+        if (savedInstanceState == null && !missingPermission() && Tutorial.run == null &&
+            SupportAsk.due(System.currentTimeMillis(), Prefs.supportSince, Prefs.supportShown, Prefs.supportTapped)
+        ) askSupport(root)
     }
+
+    /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
+    private val onUpdater = { if (current == Section.UPDATES) refreshAll() }
+
+    /** The Search page follows the dictionary's download the same way. */
+    private val onDictionary = { if (current == Section.SEARCH) refreshAll() }
 
     override fun onResume() {
         super.onResume()
-        refreshers.forEach { it() }
+        // Back from Android's settings, a permission may have changed.
+        refreshAll()
         // Back from granting a permission (e.g. display over other apps): let the strip re-check.
         StatusBarSwipe.instance?.refresh()
         Updater.foreground = true
+        Updater.watch(onUpdater)
+        app.chronotif.Dictionary.watch(onDictionary)
         body.postDelayed(settle, SETTLE_MS)
     }
 
@@ -84,49 +236,355 @@ class SetupActivity : Activity() {
         super.onPause()
         body.removeCallbacks(settle)
         settled = false
+        // Coming back to settings starts over: one Back doesn't leave.
+        disarm()
         Updater.foreground = false
+        Updater.unwatch(onUpdater)
+        app.chronotif.Dictionary.unwatch(onDictionary)
+
+        // Settings changed here may change how the panel looks; the next open builds it afresh.
+        Panel.drop()
     }
 
-    private fun build() {
-        body.addView(text(getString(R.string.app_name), 28f, bold = true))
-        body.addView(text(getString(R.string.setup_intro), 15f, secondary = true), gap(8))
+    /**
+     * Back closes search, then the drawer over the page. Leaving settings then takes a second
+     * Back: the first only says so, since one stray edge swipe shouldn't drop the user out.
+     */
+    private val collapseOnBack = if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { back() } else null
+    private var backRegistered = false
+    /** Within [LEAVE_WINDOW_MS] of the first Back, so the next one leaves. */
+    private var leaveArmed = false
+    private var leaveToast: android.widget.Toast? = null
+    private val disarmLeave = Runnable {
+        leaveArmed = false
+        updateBack()
+    }
 
-        toggle(R.string.enabled, R.string.enabled_desc, { Prefs.enabled }) {
-            Prefs.enabled = it
-            applyHandle()
-            StatusBarSwipe.instance?.refresh()
-            TileService.requestListeningState(this, ComponentName(this, PanelTile::class.java))
-        }
+    private fun backCloses() = supportSheet != null || searching || (!wide && expanded)
 
-        section(R.string.setup_permissions)
-        permission(R.string.perm_listener, R.string.perm_listener_desc,
-            granted = { ListenerService.isEnabled(this) }, broken = { disconnected() }) { openListenerSettings() }
-        // Granted but unbound: the system can't restart the listener (MIUI without autostart),
-        // and only toggling access off and on reconnects it.
-        val disconnectedHint = text(
-            getString(if (isXiaomi) R.string.perm_disconnected_xiaomi else R.string.perm_disconnected),
-            13f, secondary = true,
-        )
-        body.addView(disconnectedHint, gap(4))
-        refreshers += { disconnectedHint.visibility = if (disconnected()) View.VISIBLE else View.GONE }
-        val restricted = text(getString(R.string.perm_restricted_hint), 13f, secondary = true)
-        body.addView(restricted, gap(4))
-        refreshers += {
-            restricted.visibility =
-                if (Build.VERSION.SDK_INT >= 33 && !ListenerService.isEnabled(this)) View.VISIBLE else View.GONE
+    /** Back stays in settings: it closes something, or it's the first of the two that leave. */
+    private fun backStays() = backCloses() || !leaveArmed
+
+    private fun back() {
+        when {
+            supportSheet != null -> closeSupportSheet()
+            searching -> closeSearch()
+            !wide && expanded -> expand(false)
+            else -> armLeave()
         }
-        permission(R.string.perm_overlay, R.string.perm_overlay_desc,
-            granted = { Settings.canDrawOverlays(this) }) {
-            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+    }
+
+    private fun armLeave() {
+        leaveArmed = true
+        leaveToast?.cancel()
+        leaveToast = android.widget.Toast.makeText(this, R.string.settings_back_again, android.widget.Toast.LENGTH_SHORT)
+            .also { it.show() }
+        body.removeCallbacks(disarmLeave)
+        body.postDelayed(disarmLeave, LEAVE_WINDOW_MS)
+        // The second Back goes to Android, so it gets the predictive back-to-home animation.
+        updateBack()
+    }
+
+    private fun disarm() {
+        body.removeCallbacks(disarmLeave)
+        leaveToast?.cancel()
+        leaveToast = null
+        leaveArmed = false
+        updateBack()
+    }
+
+    private fun updateBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val want = backStays()
+        if (want == backRegistered) return
+        backRegistered = want
+        if (want) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, collapseOnBack!!)
+        } else {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(collapseOnBack!!)
         }
-        if (isXiaomi) {
-            permission(R.string.perm_xiaomi, R.string.perm_xiaomi_desc, granted = null) {
-                open(
-                    Intent("miui.intent.action.APP_PERM_EDITOR")
-                        .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
-                        .putExtra("extra_pkgname", packageName),
-                )
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // Before Android 13, and where the system still sends Back as a key, it arrives here.
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && backStays()) {
+            if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) back()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun refreshAll() {
+        refreshers.forEach { it() }
+        renderDrawer()
+    }
+
+    // --- Setup state ---
+
+    /** Notification access and display over other apps: without them Chronotif can't work. */
+    private fun missingPermission() = !ListenerService.isEnabled(this) || !Settings.canDrawOverlays(this)
+
+    private fun disconnected() = settled && ListenerService.isEnabled(this) && ListenerService.instance == null
+
+    private fun listenerReady() = ListenerService.isEnabled(this) && !disconnected()
+
+    /** The setup steps done, out of [setupSteps]: notification access (connected), and display over other apps. */
+    private fun stepsDone() = listOf(listenerReady(), Settings.canDrawOverlays(this)).count { it }
+
+    private val setupSteps = 2
+
+    // --- Drawer ---
+
+    private fun expand(open: Boolean) {
+        if (expanded == open) return
+        expanded = open
+        applyExpanded()
+    }
+
+    /** Slides the drawer in or out over the page; a wide screen keeps it in place. */
+    private fun applyExpanded(animate: Boolean = true) {
+        updateBack()
+        val scrim = scrim ?: return
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val away = (drawerWidth + dp(16)).toFloat() * if (rtl) 1 else -1
+        drawer.animate().cancel()
+        scrim.animate().cancel()
+        if (expanded) {
+            drawer.visibility = View.VISIBLE
+            scrim.visibility = View.VISIBLE
+            if (!animate) {
+                drawer.translationX = 0f
+                scrim.alpha = 1f
+                return
             }
+            drawer.animate().translationX(0f).setDuration(260)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+            scrim.animate().alpha(1f).setDuration(260).start()
+        } else {
+            if (!animate) {
+                drawer.translationX = away
+                drawer.visibility = View.GONE
+                scrim.alpha = 0f
+                scrim.visibility = View.GONE
+                return
+            }
+            drawer.animate().translationX(away).setDuration(200)
+                .setInterpolator(android.view.animation.AccelerateInterpolator(1.5f))
+                .withEndAction { if (!expanded) drawer.visibility = View.GONE }.start()
+            scrim.animate().alpha(0f).setDuration(200)
+                .withEndAction { if (!expanded) scrim.visibility = View.GONE }.start()
+        }
+    }
+
+    private fun select(s: Section) {
+        if (s != current) {
+            current = s
+            Prefs.settingsSection = s.name
+            show(s)
+            renderDrawer()
+        }
+        // The new page is in place before the drawer slides off it.
+        if (!wide) expand(false)
+    }
+
+    /** The app's name, setup progress while it's unfinished, then the sections in groups. */
+    private fun renderDrawer() {
+        rows.removeAllViews()
+        rows.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+            addView(text(getString(R.string.app_name), 22f, weight = 600))
+            addView(text(getString(R.string.version, BuildConfig.VERSION_NAME), 13f, secondary = true), gap(2))
+        }, Ui.lp())
+        val done = stepsDone()
+        if (done < setupSteps) rows.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = c.pressable(c.high, dp(20).toFloat())
+            addView(text(getString(R.string.setup_progress), 13f, weight = 600))
+            addView(View(context).apply {
+                background = LayerDrawable(arrayOf(
+                    Ui.rounded(c.highest, dp(3).toFloat()),
+                    ClipDrawable(Ui.rounded(c.primary, dp(3).toFloat()), Gravity.START, ClipDrawable.HORIZONTAL).apply {
+                        level = 10000 * done / setupSteps
+                    },
+                ))
+            }, LinearLayout.LayoutParams(0, dp(6), 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
+            addView(text(getString(R.string.setup_progress_count, done, setupSteps), 13f))
+            setOnClickListener { select(Section.GENERAL) }
+        }, Ui.lp().apply { bottomMargin = dp(6) })
+        val groups = listOf(
+            null to listOf(Section.GENERAL, Section.TUTORIAL, Section.TIPS),
+            R.string.settings_group_features to listOf(Section.PANEL, Section.HANDLE, Section.SWIPE, Section.LOCK, Section.SEARCH),
+            R.string.settings_group_app to listOf(Section.UPDATES, Section.ABOUT, Section.FEEDBACK, Section.SUPPORT),
+        )
+        for ((title, sections) in groups) {
+            if (title != null) {
+                rows.addView(text(getString(title), 13f, weight = 600, secondary = true).apply {
+                    setPadding(dp(16), dp(14), dp(16), dp(6))
+                }, Ui.lp())
+            }
+            for (s in sections) rows.addView(drawerRow(s), Ui.lp())
+        }
+    }
+
+    private fun drawerRow(s: Section): View {
+        val on = s == current
+        val tint = if (on) c.onPrimaryContainer else c.textSecondary
+        val missing = when (s) {
+            Section.GENERAL -> setupSteps - stepsDone()
+            Section.SEARCH -> SearchSetup.left(this)
+            else -> 0
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = c.pressable(if (on) c.primaryContainer else 0, dp(26).toFloat())
+            addView(ImageView(context).apply {
+                setImageResource(s.icon)
+                imageTintList = ColorStateList.valueOf(tint)
+                scaleType = ImageView.ScaleType.CENTER
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(text(getString(s.title), 15f, weight = if (on) 600 else 500).apply {
+                maxLines = 1
+                if (on) setTextColor(c.onPrimaryContainer)
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+            if (missing > 0) addView(text(missing.toString(), 11f, weight = 700).apply {
+                setTextColor(c.onErrorContainer)
+                gravity = Gravity.CENTER
+                minWidth = dp(20)
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+                background = Ui.rounded(c.errorContainer, dp(10).toFloat())
+            })
+            isSelected = on
+            setOnClickListener { select(s) }
+        }
+    }
+
+    private fun menuButton() = ImageView(this).apply {
+        setImageResource(R.drawable.ic_menu)
+        imageTintList = ColorStateList.valueOf(c.text)
+        scaleType = ImageView.ScaleType.CENTER
+        background = c.pressable(0, dp(24).toFloat())
+        contentDescription = getString(R.string.settings_sections)
+        setOnClickListener { expand(!expanded) }
+    }
+
+    private val shapes = listOf(
+        R.string.shape_half to Prefs.SHAPE_HALF_SMALL,
+        R.string.shape_half_large to Prefs.SHAPE_HALF_LARGE,
+        R.string.shape_tab to Prefs.SHAPE_TAB,
+        R.string.shape_circle to Prefs.SHAPE_CIRCLE,
+        R.string.shape_line to Prefs.SHAPE_LINE,
+        R.string.shape_button to Prefs.SHAPE_BUTTON,
+    )
+
+    private val engines = listOf(R.string.search_engine_google, R.string.search_engine_duckduckgo,
+        R.string.search_engine_bing, R.string.search_engine_brave)
+
+    // Each pick's options, as its page offers them and as Search reads its value back.
+    private val themes = listOf(
+        Prefs.THEME_SYSTEM to R.string.theme_system,
+        Prefs.THEME_LIGHT to R.string.theme_light,
+        Prefs.THEME_DARK to R.string.theme_dark,
+    )
+    private val looks = listOf(
+        Prefs.LOOK_FROSTED to R.string.fill_frosted,
+        Prefs.LOOK_SOLID to R.string.fill_solid,
+        Prefs.LOOK_COUNT to R.string.style_count_short,
+    )
+    private val usualColours = listOf(
+        Prefs.COLOUR_GREY to R.string.colour_grey,
+        Prefs.COLOUR_WHITE to R.string.colour_white,
+        Prefs.COLOUR_BLACK to R.string.colour_black,
+    )
+    private val newColours = listOf(
+        Prefs.NEW_ACCENT to R.string.colour_accent,
+        Prefs.NEW_BLUE to R.string.colour_blue,
+        Prefs.NEW_GREEN to R.string.colour_green,
+        Prefs.NEW_ORANGE to R.string.colour_orange,
+        Prefs.NEW_RED to R.string.colour_red,
+        Prefs.NEW_PURPLE to R.string.colour_purple,
+        Prefs.NEW_UNCHANGED to R.string.colour_unchanged,
+    )
+    private val lockModes = listOf(R.string.lock_off, R.string.lock_new, R.string.lock_any)
+    private val clockFormats = listOf(R.string.header_format_system, R.string.header_format_12, R.string.header_format_24)
+    private val dateAligns = listOf(R.string.header_align_top, R.string.header_align_center, R.string.header_align_bottom)
+
+    // --- Pages ---
+
+    private fun show(s: Section) {
+        body.removeAllViews()
+        refreshers.clear()
+        pendingPermission.clear()
+        target = body
+        body.addView(text(getString(s.title), 30f, weight = 500).apply {
+            setPadding(dp(4), dp(12), dp(4), 0)
+        }, Ui.lp())
+        build(s)
+        refreshers.forEach { it() }
+        reshapeGroups()
+        page.scrollTo(0, 0)
+    }
+
+    private fun build(s: Section) {
+        when (s) {
+            Section.GENERAL -> general()
+            Section.TUTORIAL -> tutorial()
+            Section.TIPS -> tips()
+            Section.PANEL -> panel()
+            Section.HANDLE -> handle()
+            Section.SWIPE -> swipe()
+            Section.LOCK -> lock()
+            Section.SEARCH -> search()
+            Section.UPDATES -> updates()
+            Section.ABOUT -> about()
+            Section.FEEDBACK -> FeedbackForm(this, c) { open(Intent(Intent.ACTION_VIEW, Uri.parse(NEW_ISSUE))) }.build(body)
+            Section.SUPPORT -> support()
+        }
+    }
+
+    private fun reshapeGroups() {
+        for (i in 0 until body.childCount) (body.getChildAt(i) as? SettingGroup)?.reshape()
+    }
+
+    /** Builds [current] again where it was scrolled to, after a change its previews show. */
+    private fun reshow() {
+        val y = page.scrollY
+        show(current)
+        page.post { page.scrollTo(0, y) }
+        renderDrawer()
+    }
+
+    private fun general() {
+        group {
+            toggle(R.string.enabled, R.string.enabled_desc, { Prefs.enabled }) {
+                Prefs.enabled = it
+                applyHandle()
+                StatusBarSwipe.instance?.refresh()
+                TileService.requestListeningState(this, ComponentName(this, PanelTile::class.java))
+            }
+        }
+        footnote(getString(R.string.setup_intro))
+        progressCard()
+        group(R.string.setup_permissions) {
+            step(R.string.perm_listener, R.string.perm_listener_desc,
+                done = { ListenerService.isEnabled(this) }, broken = { disconnected() },
+                hint = {
+                    when {
+                        disconnected() -> getString(if (isXiaomi) R.string.perm_disconnected_xiaomi else R.string.perm_disconnected)
+                        Build.VERSION.SDK_INT >= 33 && !ListenerService.isEnabled(this) -> getString(R.string.perm_restricted_hint)
+                        else -> null
+                    }
+                }) { openListenerSettings() }
+            step(R.string.perm_overlay, R.string.perm_overlay_desc, done = { Settings.canDrawOverlays(this) }) {
+                open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+        }
+        if (isXiaomi) group(R.string.setup_xiaomi) {
             permission(R.string.perm_autostart, R.string.perm_autostart_desc, granted = null) {
                 open(
                     Intent().setComponent(
@@ -134,125 +592,670 @@ class SetupActivity : Activity() {
                     ),
                 )
             }
+            permission(R.string.perm_xiaomi, R.string.perm_xiaomi_desc, granted = null) {
+                open(
+                    Intent("miui.intent.action.APP_PERM_EDITOR")
+                        .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                        .putExtra("extra_pkgname", packageName),
+                )
+            }
         }
+        group {
+            segmented(R.string.settings_theme, themes.map { getString(it.second) }, themeIndex()) {
+                if (Prefs.settingsTheme == themes[it].first) return@segmented
+                Prefs.settingsTheme = themes[it].first
+                // Let the pick show before the screen redraws in the new colours.
+                body.postDelayed({ recreate() }, 150)
+            }
+        }
+        autoUpdateNotice()
+        usageNotice()
+    }
 
-        section(R.string.setup_panel)
+    /**
+     * Says once that Auto-update is on (ADR 0025), with the switch a tap away, and asks for what
+     * lets updates install without waiting on a prompt: "Install unknown apps", and notifications
+     * for when Android still asks. Gone once answered.
+     */
+    private fun autoUpdateNotice() {
+        if (!Prefs.autoUpdate || Prefs.autoUpdateNoticed) return
+        group {
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                addView(button(getString(R.string.usage_notice_off), filled = false) {
+                    Prefs.autoUpdate = false
+                    Prefs.autoUpdateNoticed = true
+                    Updater.sync(this@SetupActivity)
+                    reshow()
+                }, Ui.lp(-2))
+                val canInstall = packageManager.canRequestPackageInstalls()
+                val answer = if (canInstall) R.string.usage_notice_ok else R.string.auto_update_notice_allow
+                addView(button(getString(answer), filled = true) {
+                    Prefs.autoUpdateNoticed = true
+                    if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+                    if (!canInstall) open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    reshow()
+                }, Ui.lp(-2).apply { marginStart = dp(8) })
+            }
+            item(R.string.auto_update_notice_title, getString(R.string.auto_update_notice_body), content = content)
+        }
+    }
+
+    /** Says once that Usage data is on (ADR 0016), with the switch a tap away. Gone once answered. */
+    private fun usageNotice() {
+        if (!Prefs.usageData || Prefs.usageNoticed) return
+        group {
+            // One row: the link to what's sent on the left, the answer on the right.
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(text(getString(R.string.usage_data_whats_sent), 14f, weight = 600).apply {
+                    setTextColor(c.primary)
+                    minHeight = dp(40)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setOnClickListener { openWhatsSent() }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(button(getString(R.string.usage_notice_off), filled = false) {
+                    UsageData.set(false)
+                    Prefs.usageNoticed = true
+                    reshow()
+                }, Ui.lp(-2))
+                addView(button(getString(R.string.usage_notice_ok), filled = true) {
+                    Prefs.usageNoticed = true
+                    reshow()
+                }, Ui.lp(-2).apply { marginStart = dp(8) })
+            }
+            item(R.string.usage_notice_title, getString(R.string.usage_notice_body), content = content)
+        }
+    }
+
+    private fun openWhatsSent() = open(Intent(Intent.ACTION_VIEW, Uri.parse(USAGE_DATA_DOC)))
+
+    /** How much of setup is left, in words, with a ring; "All set" once nothing is. */
+    private fun progressCard() = progressCard({ stepsDone() }, setupSteps) {
+        getString(when {
+            !ListenerService.isEnabled(this) -> R.string.setup_next_listener
+            disconnected() -> R.string.setup_next_reconnect
+            !Settings.canDrawOverlays(this) -> R.string.setup_next_overlay
+            else -> R.string.setup_done_desc
+        })
+    }
+
+    /** A checklist's card: [done] of [total] on a ring, the steps left (or "All set"), and [next] under them. */
+    private fun progressCard(done: () -> Int, total: Int, next: () -> String) {
+        val ring = ProgressRing(this)
+        val title = text("", 17f, weight = 600).apply { setTextColor(c.onPrimaryContainer) }
+        val desc = text("", 13.5f).apply { setTextColor(c.onPrimaryContainer); alpha = 0.85f }
+        body.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = Ui.rounded(c.primaryContainer, dp(28).toFloat())
+            addView(ring, LinearLayout.LayoutParams(dp(60), dp(60)))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(title)
+                addView(desc, gap(4))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
+        }, gap(16))
+        refreshers += {
+            val n = done()
+            val left = total - n
+            ring.set(n, total, c.onPrimaryContainer)
+            title.text = if (left == 0) getString(R.string.setup_all_set)
+            else resources.getQuantityString(R.plurals.setup_steps_left, left, left)
+            desc.text = next()
+        }
+    }
+
+    /** The Tutorial's parts, each with how far it got and a button to start, continue or redo it. */
+    private fun tutorial() {
+        footnote(getString(R.string.tutorial_intro), top = 6)
+        group {
+            Tutorial.Part.entries.forEach(::tutorialPart)
+        }
+    }
+
+    private fun tutorialPart(part: Tutorial.Part) {
+        val steps = Tutorial.steps(part).size
+        val mark = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
+        val status = text("", 13.5f, secondary = true)
+        val start = button("", filled = true) {
+            open(TutorialActivity.intent(this, part, fromStart = Tutorial.placeOf(part) == null && Tutorial.finished(part)))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(14), dp(18), dp(14))
+            tag = part.title
+            addView(mark, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(1) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(getString(part.title), 16f, weight = 500))
+                addView(text(getString(part.desc), 13.5f, secondary = true), gap(3))
+                addView(status, gap(6))
+                addView(start, gap(12).apply { width = -2 })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+        }
+        target.addView(row, Ui.lp())
+        refreshers += {
+            val place = Tutorial.placeOf(part)
+            val done = Tutorial.finished(part)
+            mark.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (done) setColor(c.goodContainer) else setStroke(dp(2), c.outline)
+            }
+            mark.setImageResource(if (done) R.drawable.ic_check else 0)
+            mark.imageTintList = ColorStateList.valueOf(c.good)
+            status.text = when {
+                place != null -> getString(R.string.tutorial_part_at, place + 1, steps)
+                done -> getString(R.string.tutorial_part_done)
+                else -> resources.getQuantityString(R.plurals.tutorial_part_steps, steps, steps)
+            }
+            status.setTextColor(if (done && place == null) c.good else c.textSecondary)
+            start.setText(when {
+                place != null -> R.string.tutorial_continue_part
+                done -> R.string.tutorial_again
+                else -> R.string.tutorial_start
+            })
+        }
+    }
+
+    /** The gestures nobody can see: a row each, always a tap away in the drawer. */
+    private fun tips() {
+        group {
+            listOf(
+                R.string.tip_open_title to R.string.tip_open_body,
+                R.string.tip_check_title to R.string.tip_check_body,
+                R.string.tip_search_title to R.string.tip_search_body,
+                R.string.tip_preview_title to R.string.tip_preview_body,
+                R.string.tip_stacks_title to R.string.tip_stacks_body,
+                R.string.tip_pictures_title to R.string.tip_pictures_body,
+                R.string.tip_move_title to R.string.tip_move_body,
+                R.string.tip_close_title to R.string.tip_close_body,
+                R.string.tip_lock_title to R.string.tip_lock_body,
+            ).forEach { (title, tip) -> item(title, getString(tip)) }
+        }
+    }
+
+    private fun panel() {
+        header()
+        group {
+            item(null, getString(R.string.tile_hint), content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.open_panel), filled = true) { Panel.open(context) })
+                if (Build.VERSION.SDK_INT >= 33) addView(button("+ " + getString(R.string.tile_label), filled = false) {
+                    getSystemService(StatusBarManager::class.java).requestAddTileService(
+                        ComponentName(context, PanelTile::class.java),
+                        getString(R.string.tile_label),
+                        Icon.createWithResource(context, R.drawable.ic_tile),
+                        mainExecutor,
+                    ) {}
+                }, Ui.lp(-2).apply { marginStart = dp(8) })
+            })
+            toggle(R.string.swipe_to_clear, R.string.swipe_to_clear_desc, { Prefs.swipeToClear }) {
+                Prefs.swipeToClear = it
+            }
+        }
+    }
+
+    private fun handle() {
+        group {
+            toggle(R.string.handle_enabled, R.string.handle_enabled_desc, { Prefs.handleEnabled }) {
+                Prefs.handleEnabled = it
+                applyHandle()
+            }
+        }
+        // What each Handle gesture does (ADR 0022).
+        group(R.string.handle_gestures) {
+            app.chronotif.core.HandleGesture.entries.forEach { gestureRow(it) }
+        }
+        footnote(getString(R.string.handle_gestures_desc))
+        group(R.string.handle_look) {
+            segmented(R.string.handle_side, listOf(getString(R.string.side_left), getString(R.string.side_right)),
+                if (Prefs.handleRight) 1 else 0) {
+                Prefs.handleRight = it == 1
+                applyHandle()
+            }
+            tiles(R.string.handle_shape, shapes.map { (name, shape) -> getString(name) to { EdgeHandle.preview(this, shape) } },
+                columns = 3, selected = shapes.indexOfFirst { it.second == Prefs.handleShape }) {
+                Prefs.handleShape = shapes[it].second
+                applyHandle()
+            }
+            segmented(R.string.handle_fill, looks.map { getString(it.second) }, looks.indexOfFirst { it.first == Prefs.handleLook },
+                note = getString(R.string.fill_count_desc)) {
+                Prefs.handleLook = looks[it].first
+                applyHandle()
+                reshow()
+            }
+        }
+        group(R.string.handle_colours) {
+            swatches(R.string.handle_colour, usualColours.map { EdgeHandle.idleColour(it.first) },
+                usualColours.map { it.second }, usualColours.indexOfFirst { it.first == Prefs.handleColour }) {
+                Prefs.handleColour = usualColours[it].first
+                applyHandle()
+                reshow()
+            }
+            swatches(R.string.handle_new_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
+                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handleNewColour }) {
+                Prefs.handleNewColour = newColours[it].first
+                applyHandle()
+            }
+        }
+        group(R.string.handle_placement) {
+            slider(R.string.handle_position, 100, (Prefs.handleY * 100).toInt()) {
+                Prefs.handleY = it / 100f
+                applyHandle()
+            }
+            toggle(R.string.handle_landscape, null, { Prefs.handleHideLandscape }) {
+                Prefs.handleHideLandscape = it
+                applyHandle()
+            }
+        }
+    }
+
+    private fun swipe() {
         // The feature is optional, so the restricted-settings hint waits until someone tries it.
         var swipeAsked = false
-        permission(R.string.status_swipe_title, R.string.status_swipe_desc,
-            granted = { StatusBarSwipe.isEnabled(this) },
-            broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
-            swipeAsked = true
-            open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        group {
+            permission(R.string.status_swipe_title, R.string.status_swipe_desc,
+                granted = { StatusBarSwipe.isEnabled(this) },
+                broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
+                swipeAsked = true
+                open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            val swipeRestricted = item(null, getString(R.string.perm_restricted_hint))
+            refreshers += {
+                swipeRestricted.visibility =
+                    if (Build.VERSION.SDK_INT >= 33 && swipeAsked && !StatusBarSwipe.isEnabled(this)) View.VISIBLE else View.GONE
+            }
+            toggle(R.string.status_swipe_enabled, null, { Prefs.statusSwipeEnabled }) {
+                Prefs.statusSwipeEnabled = it
+                StatusBarSwipe.instance?.refresh()
+            }
         }
-        val swipeRestricted = text(getString(R.string.perm_restricted_hint), 13f, secondary = true)
-        body.addView(swipeRestricted, gap(4))
+    }
+
+    private fun lock() {
+        group {
+            tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
+                columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
+            toggle(R.string.lock_privacy, R.string.lock_privacy_desc, { Prefs.lockHideContent }) {
+                Prefs.lockHideContent = it
+            }
+            toggle(R.string.lock_double_tap, R.string.lock_double_tap_desc, { Prefs.lockDoubleTapSleep }) {
+                Prefs.lockDoubleTapSleep = it
+            }
+            // On every phone: some with a sensor under the screen don't say so (a Xiaomi 17T).
+            val fitted = Prefs.fingerprintTop > 0f
+            val fit = button(getString(if (fitted) R.string.fingerprint_fit_again else R.string.fingerprint_fit_button), filled = false) {
+                open(Intent(this, FingerprintFitActivity::class.java))
+            }
+            item(R.string.fingerprint_fit, fingerprintDesc(), trailing = fit)
+            // Back from fitting or removing the fit: show which it is now.
+            refreshers += { if (current == Section.LOCK && fitted != Prefs.fingerprintTop > 0f) body.post { reshow() } }
+        }
+        lockShortcuts()
+    }
+
+    /** What Fit to your fingerprint sensor says: whether it's fitted, or whether the phone says it has one. */
+    private fun fingerprintDesc() = getString(when {
+        Prefs.fingerprintTop > 0f -> R.string.fingerprint_fit_desc_fitted
+        FingerprintSensor.present(this) -> R.string.fingerprint_fit_desc
+        else -> R.string.fingerprint_fit_desc_unknown
+    })
+
+    private fun clockSizeLabel(size: Int) = getString(R.string.header_clock_size, size)
+
+    private fun themeIndex() = themes.indexOfFirst { it.first == Prefs.settingsTheme }.coerceAtLeast(0)
+
+    /** The two Lock-screen shortcuts, the QR scanner's need for Google Lens (ADR 0017), and its tile. */
+    private fun lockShortcuts() {
+        val lens = app.chronotif.GoogleLens.installed(this)
+        val haptics = app.chronotif.Haptics.on(this)
+        group(R.string.lock_shortcuts) {
+            slot(R.string.lock_shortcut_left, left = true, lens)
+            slot(R.string.lock_shortcut_right, left = false, lens)
+            // Android drops every app's touch vibration while it's off, so holding a shortcut can't be felt.
+            if (!haptics) item(R.string.lock_shortcut_haptics_off, getString(R.string.lock_shortcut_haptics_off_desc),
+                trailing = button(getString(R.string.lock_shortcut_haptics_open), filled = false) {
+                    open(Intent(Settings.ACTION_SOUND_SETTINGS))
+                })
+            if (!lens) {
+                item(R.string.qr_scanner, getString(R.string.qr_needs_lens),
+                    trailing = button(getString(R.string.qr_get_lens), filled = false) { app.chronotif.GoogleLens.get(this) })
+            } else if (Build.VERSION.SDK_INT >= 33 && !Prefs.qrTileAdded) {
+                item(null, getString(R.string.qr_tile_hint), content = LinearLayout(this).apply {
+                    addView(button("+ " + getString(R.string.qr_tile_label), filled = false) {
+                        getSystemService(StatusBarManager::class.java).requestAddTileService(
+                            ComponentName(context, app.chronotif.QrTile::class.java),
+                            getString(R.string.qr_tile_label),
+                            Icon.createWithResource(context, R.drawable.ic_qr),
+                            mainExecutor,
+                        ) { body.post { if (current == Section.LOCK) reshow() } }
+                    })
+                })
+            }
+        }
+        footnote(getString(R.string.lock_shortcuts_desc))
+        // Back from the Play Store with Lens, or from Quick Settings with the tile: show it.
+        val tile = Prefs.qrTileAdded
         refreshers += {
-            swipeRestricted.visibility =
-                if (Build.VERSION.SDK_INT >= 33 && swipeAsked && !StatusBarSwipe.isEnabled(this)) View.VISIBLE else View.GONE
+            if (current == Section.LOCK && (lens != app.chronotif.GoogleLens.installed(this) || tile != Prefs.qrTileAdded ||
+                    haptics != app.chronotif.Haptics.on(this))) {
+                body.post { reshow() }
+            }
         }
-        toggle(R.string.status_swipe_enabled, null, { Prefs.statusSwipeEnabled }) {
-            Prefs.statusSwipeEnabled = it
-            StatusBarSwipe.instance?.refresh()
-        }
-        toggle(R.string.handle_enabled, R.string.handle_enabled_desc, { Prefs.handleEnabled }) {
-            Prefs.handleEnabled = it
-            applyHandle()
-        }
-        body.addView(text(getString(R.string.handle_side), 15f), gap(12))
-        radios(
-            listOf(R.string.side_left, R.string.side_right),
-            selected = if (Prefs.handleRight) 1 else 0,
-        ) {
-            Prefs.handleRight = it == 1
-            applyHandle()
-        }
-        body.addView(text(getString(R.string.handle_position), 15f), gap(12))
-        body.addView(SeekBar(this).apply {
-            max = 100
-            progress = (Prefs.handleY * 100).toInt()
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    Prefs.handleY = p / 100f
-                    applyHandle()
+    }
+
+    /** A Handle gesture's row: what it does, with its icon, and a sheet to change it. */
+    private fun gestureRow(g: app.chronotif.core.HandleGesture) {
+        val action = Prefs.handleAction(g)
+        val appKey = Prefs.handleActionApp(g)
+        val lens = app.chronotif.GoogleLens.installed(this)
+        // Tap waits to tell one tap from two only while Double-tap does something.
+        val desc = if (g == app.chronotif.core.HandleGesture.DOUBLE_TAP && action != app.chronotif.core.HandleAction.NONE)
+            getString(R.string.handle_double_tap_wait) else null
+        item(gestureTitle(g), desc, trailing = actionValue(action, appKey), onClick = {
+            ShortcutPicker(this, c, getString(gestureTitle(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens) { picked, chosen ->
+                if (picked == app.chronotif.core.HandleAction.QR_SCANNER && !lens) {
+                    showLensMissing(this, unlockFirst = { it() })
+                    return@ShortcutPicker
                 }
-                override fun onStartTrackingTouch(s: SeekBar) {}
-                override fun onStopTrackingTouch(s: SeekBar) {}
-            })
-        }, gap(4))
-        toggle(R.string.handle_landscape, null, { Prefs.handleHideLandscape }) {
-            Prefs.handleHideLandscape = it
-            applyHandle()
-        }
-        body.addView(text(getString(R.string.tile_hint), 13f, secondary = true), gap(12))
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(Button(this).apply {
-            setText(R.string.open_panel)
-            setOnClickListener { Panel.open(context) }
+                Prefs.setHandleAction(g, picked, chosen?.let { app.chronotif.Launchables.key(this, it) })
+                reshow()
+            }.show()
         })
-        if (Build.VERSION.SDK_INT >= 33) buttons.addView(Button(this).apply {
-            text = "+ " + getString(R.string.tile_label)
-            setOnClickListener {
-                getSystemService(StatusBarManager::class.java).requestAddTileService(
-                    ComponentName(context, PanelTile::class.java),
-                    getString(R.string.tile_label),
-                    Icon.createWithResource(context, R.drawable.ic_tile),
-                    mainExecutor,
-                ) {}
+    }
+
+    private fun gestureTitle(g: app.chronotif.core.HandleGesture) = when (g) {
+        app.chronotif.core.HandleGesture.TAP -> R.string.handle_gesture_tap
+        app.chronotif.core.HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
+        app.chronotif.core.HandleGesture.HOLD -> R.string.handle_gesture_hold
+        app.chronotif.core.HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
+        app.chronotif.core.HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
+        app.chronotif.core.HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
+    }
+
+    /** What a gesture or corner is set to, for its row: the action's name and icon, or the app's. */
+    private fun actionValue(action: app.chronotif.core.HandleAction, appKey: String?): View {
+        val chosen = if (action == app.chronotif.core.HandleAction.APP) app.chronotif.Launchables.find(this, appKey) else null
+        val now = when {
+            action != app.chronotif.core.HandleAction.APP -> getString(ShortcutPicker.label(action))
+            else -> chosen?.label ?: getString(R.string.lock_shortcut_app_missing)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val icon = ImageView(context)
+            val res = ShortcutPicker.icon(action)
+            if (res != null) {
+                icon.setImageResource(res)
+                icon.imageTintList = ColorStateList.valueOf(c.textSecondary)
+                icon.setPadding(dp(2), dp(2), dp(2), dp(2))
+            } else if (chosen != null) {
+                app.chronotif.Launchables.icon(context, chosen) { icon.setImageDrawable(RoundedIcon(it)) }
             }
-        }, gap(0).apply { marginStart = dp(8) })
-        body.addView(buttons, gap(8))
+            if (res != null || chosen != null) addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
+            addView(text(now, 14f, secondary = true).apply { maxLines = 1 })
+        }
+    }
 
-        section(R.string.setup_lock)
-        body.addView(text(getString(R.string.lock_mode), 15f), gap(4))
-        radios(
-            listOf(R.string.lock_off, R.string.lock_new, R.string.lock_any),
-            selected = Prefs.lockMode,
-            vertical = true,
-        ) { Prefs.lockMode = it }
-        toggle(R.string.lock_privacy, R.string.lock_privacy_desc, { Prefs.lockHideContent }) {
-            Prefs.lockHideContent = it
-        }
+    /** One corner's row: what it's set to, with its icon, and a sheet to change it. */
+    private fun slot(title: Int, left: Boolean, lens: Boolean) {
+        val kind = if (left) Prefs.lockShortcutLeft else Prefs.lockShortcutRight
+        val appKey = if (left) Prefs.lockShortcutLeftApp else Prefs.lockShortcutRightApp
+        val value = actionValue(ShortcutPicker.action(kind), appKey)
+        item(title, trailing = value, onClick = {
+            val other = if (left) Prefs.lockShortcutRight else Prefs.lockShortcutLeft
+            ShortcutPicker(this, c, getString(title), app.chronotif.core.LockShortcut.choicesBeside(other).map(ShortcutPicker::action),
+                ShortcutPicker.action(kind), appKey, lens) { action, chosen ->
+                val picked = app.chronotif.core.LockShortcut.of(action.key, app.chronotif.core.LockShortcut.NONE)
+                when {
+                    picked == app.chronotif.core.LockShortcut.QR_SCANNER && !lens -> showLensMissing(this, unlockFirst = { it() })
+                    chosen != null -> setSlot(left, picked, app.chronotif.Launchables.key(this, chosen))
+                    else -> setSlot(left, picked, null)
+                }
+            }.show()
+        })
+    }
 
-        section(R.string.setup_updates)
-        body.addView(text(getString(R.string.update_channel_label), 15f), gap(4))
-        radios(
-            listOf(R.string.update_stable, R.string.update_nightly),
-            selected = if (Prefs.nightlyUpdates) 1 else 0,
-            vertical = false,
-        ) {
-            Prefs.nightlyUpdates = it == 1
-            Prefs.updateFailedVersion = null
+    private fun setSlot(left: Boolean, kind: app.chronotif.core.LockShortcut, appKey: String?) {
+        if (left) {
+            Prefs.lockShortcutLeft = kind
+            Prefs.lockShortcutLeftApp = appKey
+        } else {
+            Prefs.lockShortcutRight = kind
+            Prefs.lockShortcutRightApp = appKey
         }
-        body.addView(text(getString(R.string.update_channel_desc), 13f, secondary = true), gap(4))
-        toggle(R.string.update_auto, R.string.update_auto_desc, { Prefs.autoUpdate }) {
-            Prefs.autoUpdate = it
-            Updater.sync(this)
-            if (it && Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
-            refreshers.forEach { r -> r() }
+        changed()
+        reshow()
+    }
+
+    private fun search() {
+        searchChecklist()
+        group {
+            toggle(R.string.search_pull_down, R.string.search_pull_down_desc, { Prefs.pullDownSearch }) {
+                Prefs.pullDownSearch = it
+            }
+            tiles(R.string.search_engine, engines.map { getString(it) to null }, columns = 2, selected = Prefs.searchEngine,
+                note = getString(R.string.search_engine_desc)) { Prefs.searchEngine = it }
         }
-        val install = permission(R.string.perm_install, R.string.perm_install_desc,
-            granted = { packageManager.canRequestPackageInstalls() }) {
-            open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        group(R.string.search_finds) {
+            permissionToggle(R.string.search_find_contacts, R.string.search_find_contacts_desc,
+                android.Manifest.permission.READ_CONTACTS, { Prefs.searchContacts }) { Prefs.searchContacts = it }
+            permissionToggle(R.string.search_calls, R.string.search_calls_desc,
+                android.Manifest.permission.CALL_PHONE, { Prefs.searchCalls }) { Prefs.searchCalls = it }
+            toggle(R.string.search_currency_rates, R.string.search_currency_rates_desc, { Prefs.currencyRates }) {
+                Prefs.currencyRates = it
+            }
+            definitionsToggle()
+            permissionToggle(R.string.search_find_calendar, R.string.search_find_calendar_desc,
+                android.Manifest.permission.READ_CALENDAR, { Prefs.searchCalendar }) { Prefs.searchCalendar = it }
+            filesToggle()
         }
-        refreshers += { install.visibility = if (Prefs.autoUpdate) View.VISIBLE else View.GONE }
+        // The settings first; what Search can do is reference, below them.
+        group(R.string.search_can_do) {
+            listOf(
+                R.string.search_can_apps to R.string.search_can_apps_desc,
+                R.string.search_can_math to R.string.search_can_math_desc,
+                R.string.search_can_units to R.string.search_can_units_desc,
+                R.string.search_can_time to R.string.search_can_time_desc,
+                R.string.search_can_currency to R.string.search_can_currency_desc,
+                R.string.search_can_definitions to R.string.search_can_definitions_desc,
+                R.string.search_can_contacts to R.string.search_can_contacts_desc,
+                R.string.search_can_calendar to R.string.search_can_calendar_desc,
+                R.string.search_can_files to R.string.search_can_files_desc,
+                R.string.search_can_clock to R.string.search_can_clock_desc,
+                R.string.search_can_number to R.string.search_can_number_desc,
+                R.string.search_can_settings to R.string.search_can_settings_desc,
+                R.string.search_can_web to R.string.search_can_web_desc,
+                R.string.search_can_handoff to R.string.search_can_handoff_desc,
+            ).forEach { (title, desc) -> item(title, getString(desc)) }
+        }
+        footnote(getString(R.string.search_can_private))
+    }
+
+    private fun updates() {
+        group {
+            segmented(R.string.update_channel_label, listOf(getString(R.string.update_stable), getString(R.string.update_nightly)),
+                if (Prefs.nightlyUpdates) 1 else 0, note = getString(R.string.update_channel_desc)) {
+                Prefs.nightlyUpdates = it == 1
+                Prefs.updateFailedVersion = null
+            }
+        }
+        group {
+            toggle(R.string.update_auto, R.string.update_auto_desc, { Prefs.autoUpdate }) {
+                Prefs.autoUpdate = it
+                Prefs.autoUpdateNoticed = true
+                Updater.sync(this)
+                if (it && Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+                refreshers.forEach { r -> r() }
+            }
+            val install = permission(R.string.perm_install, R.string.perm_install_desc,
+                granted = { packageManager.canRequestPackageInstalls() }) {
+                open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }
+            refreshers += { install.visibility = if (Prefs.autoUpdate) View.VISIBLE else View.GONE }
+            // Without notifications, Update available goes unseen.
+            permission(R.string.perm_update_notifications, R.string.perm_update_notifications_desc,
+                granted = { Updater.canNotify(this) }) {
+                // Android's page for Chronotif's notifications covers both being blocked and the Updates channel being off.
+                open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
         val updateStatus = text("", 13f, secondary = true).apply { visibility = View.GONE }
-        body.addView(Button(this).apply {
-            setText(R.string.update_check_now)
-            setOnClickListener {
-                isEnabled = false
-                Updater.run(context, manual = true, onStatus = {
-                    updateStatus.text = it
-                    updateStatus.visibility = View.VISIBLE
-                }, done = { isEnabled = true })
-            }
-        }, gap(8).apply { width = -2 })
-        body.addView(updateStatus, gap(4))
+        val check = button(getString(R.string.update_check_now), filled = true) { Updater.run(this, manual = true) }
+        // Also run by [onUpdater] while Settings is in front, so a daily check's progress shows too.
+        refreshers += {
+            val status = Updater.status
+            updateStatus.text = status
+            updateStatus.visibility = if (status == null) View.GONE else View.VISIBLE
+            check.text = Updater.available?.let { getString(R.string.update_install_now, it) } ?: getString(R.string.update_check_now)
+            check.isEnabled = !Updater.busy
+            check.alpha = if (Updater.busy) 0.6f else 1f
+        }
+        body.addView(check, gap(16).apply { width = -2; marginStart = dp(4) })
+        body.addView(updateStatus, gap(8).apply { marginStart = dp(4) })
+    }
 
-        section(R.string.setup_privacy)
-        body.addView(text(getString(R.string.privacy_body), 15f, secondary = true), gap(4))
-        body.addView(text(getString(R.string.version, BuildConfig.VERSION_NAME), 13f, secondary = true), gap(12))
+    private fun about() {
+        group(R.string.setup_privacy) {
+            item(null, getString(R.string.privacy_body))
+            toggle(R.string.usage_data, R.string.usage_data_desc, { Prefs.usageData }) {
+                UsageData.set(it)
+                Prefs.usageNoticed = true
+            }
+            item(R.string.usage_data_whats_sent, getString(R.string.usage_data_whats_sent_desc)) { openWhatsSent() }
+        }
+        footnote(getString(R.string.version, BuildConfig.VERSION_NAME))
+    }
+
+    private fun support() {
+        group {
+            item(null, getString(R.string.support_body), content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.support_kofi), filled = true) {
+                    Prefs.supportTapped = true
+                    if (!tryOpen(Intent(Intent.ACTION_VIEW, Uri.parse(KOFI)))) {
+                        android.widget.Toast.makeText(this@SetupActivity, R.string.link_open_failed, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }, Ui.lp(-2))
+            })
+        }
+        footnote(getString(R.string.support_note))
+    }
+
+    // --- Support sheet ---
+
+    private var supportSheet: View? = null
+
+    /**
+     * Asks, over Settings only, whether Chronotif is worth supporting. Support leads to its
+     * section; Not now, Back or a tap beside it just close it. Either way it counts as shown.
+     */
+    private fun askSupport(root: FrameLayout) {
+        Prefs.supportShown = System.currentTimeMillis()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(16))
+            background = Ui.rounded(c.high, dp(28).toFloat())
+            // Taps on the card stay on it rather than closing the sheet.
+            isClickable = true
+            addView(text(getString(R.string.support_ask_title), 22f, weight = 500))
+            addView(text(getString(R.string.support_body), 14f, secondary = true), gap(12))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                addView(button(getString(R.string.support_ask_later), filled = false) { closeSupportSheet() }, Ui.lp(-2))
+                addView(button(getString(R.string.support_ask_go), filled = true) {
+                    Prefs.supportTapped = true
+                    closeSupportSheet()
+                    select(Section.SUPPORT)
+                }, Ui.lp(-2).apply { marginStart = dp(8) })
+            }, gap(20))
+        }
+        val sheet = FrameLayout(this).apply {
+            setBackgroundColor(0x52000000)
+            isClickable = true
+            setOnClickListener { closeSupportSheet() }
+            addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+                val side = if (wide) maxOf(dp(16), (resources.displayMetrics.widthPixels - dp(560)) / 2) else dp(12)
+                setMargins(side, 0, side, dp(12))
+            })
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
+        root.addView(sheet, FrameLayout.LayoutParams(-1, -1))
+        sheet.requestApplyInsets()
+        supportSheet = sheet
+        updateBack()
+        sheet.alpha = 0f
+        card.translationY = dp(48).toFloat()
+        sheet.animate().alpha(1f).setDuration(180).start()
+        card.animate().translationY(0f).setDuration(260)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+    }
+
+    private fun closeSupportSheet() {
+        val sheet = supportSheet ?: return
+        supportSheet = null
+        updateBack()
+        sheet.animate().alpha(0f).setDuration(150).withEndAction {
+            (sheet.parent as? ViewGroup)?.removeView(sheet)
+        }.start()
+    }
+
+    /** The panel header's clock and date. Changes show the next time the panel opens. */
+    private fun header() {
+        group(R.string.header_title) {
+            item(null, getString(R.string.header_desc))
+            // Hidden with the clock, or unless the date sits beside it.
+            val clockOptions = ArrayList<View>()
+            val besideOptions = ArrayList<View>()
+            fun refresh() {
+                clockOptions.forEach { it.visibility = if (Prefs.headerClock) View.VISIBLE else View.GONE }
+                besideOptions.forEach {
+                    it.visibility = if (Prefs.headerClock && Prefs.headerDateBeside) View.VISIBLE else View.GONE
+                }
+            }
+            toggle(R.string.header_clock, null, { Prefs.headerClock }) {
+                Prefs.headerClock = it
+                refresh()
+            }
+            clockOptions += slider(R.string.header_clock_size, Prefs.CLOCK_SIZE_MAX - Prefs.CLOCK_SIZE_MIN,
+                Prefs.headerClockSize - Prefs.CLOCK_SIZE_MIN, label = { clockSizeLabel(Prefs.CLOCK_SIZE_MIN + it) }) {
+                Prefs.headerClockSize = Prefs.CLOCK_SIZE_MIN + it
+            }
+            clockOptions += segmented(R.string.header_time_format, clockFormats.map { getString(it) },
+                Prefs.headerClockFormat) { Prefs.headerClockFormat = it }
+            clockOptions += segmented(R.string.header_date_position,
+                listOf(getString(R.string.header_date_under), getString(R.string.header_date_beside)),
+                if (Prefs.headerDateBeside) 1 else 0) {
+                Prefs.headerDateBeside = it == 1
+                refresh()
+            }
+            besideOptions += segmented(R.string.header_date_align, dateAligns.map { getString(it) },
+                Prefs.headerDateAlign) { Prefs.headerDateAlign = it }
+            toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) { Prefs.headerWeekday = it }
+            toggle(R.string.header_year, null, { Prefs.headerYear }) { Prefs.headerYear = it }
+            toggle(R.string.header_short_weekday, null, { Prefs.headerShortWeekday }) { Prefs.headerShortWeekday = it }
+            toggle(R.string.header_short_month, null, { Prefs.headerShortMonth }) { Prefs.headerShortMonth = it }
+            toggle(R.string.header_settings, null, { Prefs.headerSettings }) { Prefs.headerSettings = it }
+            refresh()
+        }
+    }
+
+    /**
+     * A setting changed. The panel can open over settings (edge handle, Open panel) while this
+     * screen stays resumed, so the kept panel goes now, not only in [onPause]: the next open
+     * builds one that shows the change.
+     */
+    private fun changed() {
+        Panel.drop()
     }
 
     private fun applyHandle() {
@@ -290,30 +1293,801 @@ class SetupActivity : Activity() {
         false
     }
 
-    // --- Tiny view helpers ---
+    // --- Search ---
 
-    // Explicit colours: some themes (HyperOS dark) make plain text grey, unlike the switch labels.
-    private val palette by lazy { Palette(this) }
+    /** One searchable setting: a row on a section's page, or the page itself (no [title] row). */
+    private class Entry(
+        val section: Section,
+        val title: Int?,
+        val label: String,
+        val path: String,
+        val doc: SettingMatch.Doc,
+    )
 
-    private fun text(s: CharSequence, sp: Float, bold: Boolean = false, secondary: Boolean = false) =
+    /** Every setting, read from res/xml/settings_search.xml when search opens; see [buildIndex]. */
+    private var index: List<Entry>? = null
+
+    private var searching = false
+    private lateinit var searchLayer: LinearLayout
+    private lateinit var query: android.widget.EditText
+    private lateinit var results: LinearLayout
+    private lateinit var resultsScroll: ScrollView
+    private lateinit var clearQuery: View
+
+    private val speech by lazy {
+        Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.settings_search_hint))
+    }
+
+    /** Voice input is Android's: its speech service listens and hands back the words. */
+    private val canSpeak by lazy { packageManager.resolveActivity(speech, 0) != null }
+
+    private fun listen() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(speech, REQUEST_SPEECH)
+        } catch (e: RuntimeException) {
+            // ActivityNotFoundException, or a SecurityException from a speech app that isn't exported.
+            android.util.Log.w("SetupActivity", "Couldn't start voice input", e)
+            android.widget.Toast.makeText(this, R.string.voice_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SPEECH || resultCode != RESULT_OK) return
+        val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
+        openSearch(said)
+    }
+
+    private fun micButton() = ImageView(this).apply {
+        setImageResource(R.drawable.ic_mic)
+        imageTintList = ColorStateList.valueOf(c.textSecondary)
+        scaleType = ImageView.ScaleType.CENTER
+        background = c.pressable(0, dp(24).toFloat())
+        contentDescription = getString(R.string.settings_search_voice)
+        setOnClickListener { listen() }
+    }
+
+    /** The bar over every page: the drawer's menu button, then a field that opens search. */
+    private fun searchBar() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), 0, dp(4), 0)
+        background = c.pressable(c.high, dp(28).toFloat())
+        if (!wide) addView(menuButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
+        else addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_search)
+            imageTintList = ColorStateList.valueOf(c.textSecondary)
+            scaleType = ImageView.ScaleType.CENTER
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(text(getString(R.string.settings_search_hint), 16f, secondary = true).apply {
+            setPadding(dp(4), 0, 0, 0)
+            maxLines = 1
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (canSpeak) addView(micButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
+        contentDescription = getString(R.string.settings_search_hint)
+        setOnClickListener { openSearch() }
+    }
+
+    /** Search over the page: a field, and results that change as you type. */
+    private fun searchLayer(): View {
+        query = android.widget.EditText(this).apply {
+            background = null
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(c.text)
+            setHintTextColor(c.textSecondary)
+            hint = getString(R.string.settings_search_hint)
+            isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setPadding(dp(4), 0, dp(4), 0)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (searching) showResults()
+                }
+            })
+            setOnEditorActionListener { _, _, _ ->
+                resultRows.firstOrNull()?.view?.takeIf { it.visibility == View.VISIBLE }
+                    ?.let { (it.getTag(R.id.search_entry) as? Entry)?.let(::pick) }
+                true
+            }
+        }
+        clearQuery = ImageView(this).apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = ColorStateList.valueOf(c.textSecondary)
+            scaleType = ImageView.ScaleType.CENTER
+            background = c.pressable(0, dp(24).toFloat())
+            contentDescription = getString(R.string.clear)
+            setOnClickListener { query.setText("") }
+        }
+        results = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(24))
+        }
+        resultsScroll = ScrollView(this).apply {
+            addView(results)
+            isVerticalScrollBarEnabled = false
+            // Scrolling the results puts the keyboard away, so more of them show.
+            setOnScrollChangeListener { _, _, y, _, oldY -> if (abs(y - oldY) > 0 && y > dp(8)) hideKeyboard() }
+        }
+        searchLayer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(c.high)
+            visibility = View.GONE
+            isClickable = true
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_arrow_back)
+                    imageTintList = ColorStateList.valueOf(c.text)
+                    scaleType = ImageView.ScaleType.CENTER
+                    background = c.pressable(0, dp(24).toFloat())
+                    contentDescription = getString(R.string.close)
+                    setOnClickListener { closeSearch() }
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(query, LinearLayout.LayoutParams(0, dp(48), 1f))
+                addView(clearQuery, LinearLayout.LayoutParams(dp(48), dp(48)))
+                if (canSpeak) addView(micButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, Ui.lp())
+            addView(View(context).apply { setBackgroundColor(c.highest) }, Ui.lp(h = dp(1)))
+            addView(resultsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        return searchLayer
+    }
+
+    private fun openSearch(text: String? = null) {
+        if (!wide) expand(false)
+        searching = true
+        updateBack()
+        searchLayer.visibility = View.VISIBLE
+        query.setText(text ?: "")
+        query.setSelection(query.text.length)
+        showResults()
+        // The index and the result rows are ready before the first letter: made once search has
+        // drawn, not on the keystroke.
+        searchLayer.postOnAnimation {
+            searchLayer.post {
+                if (!searching) return@post
+                index = buildIndex()
+                for (i in resultRows.size until RESULTS) resultRow(i).view.visibility = View.GONE
+            }
+        }
+        if (text == null) {
+            query.requestFocus()
+            query.post {
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    .showSoftInput(query, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
+    private fun closeSearch() {
+        if (!searching) return
+        searching = false
+        updateBack()
+        hideKeyboard()
+        query.clearFocus()
+        searchLayer.visibility = View.GONE
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .hideSoftInputFromWindow(query.windowToken, 0)
+    }
+
+    /**
+     * Reads the settings from res/xml/settings_search.xml, each page also findable by its name,
+     * without building any page: a row's words are its section, group, description and keywords.
+     * Rows a page shows only sometimes ("when") are left out while it doesn't.
+     */
+    private fun buildIndex(): List<Entry> {
+        val out = ArrayList<Entry>()
+        val p = resources.getXml(R.xml.settings_search)
+        fun res(name: String) = p.getAttributeResourceValue(null, name, 0).takeIf { it != 0 }
+        fun shown() = when (p.getAttributeValue(null, "when")) {
+            null -> true
+            "xiaomi" -> isXiaomi
+            "usage_notice" -> Prefs.usageData && !Prefs.usageNoticed
+            "auto_update_notice" -> Prefs.autoUpdate && !Prefs.autoUpdateNoticed
+            "haptics_off" -> !app.chronotif.Haptics.on(this)
+            "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
+            else -> error("Unknown when in settings_search.xml")
+        }
+        try {
+            var section = Section.GENERAL
+            var sectionStart = 0
+            var sectionKeywords: String? = null
+            var heading: Int? = null
+            var groupShown = true
+            while (p.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                when (p.eventType) {
+                    org.xmlpull.v1.XmlPullParser.START_TAG -> when (p.name) {
+                        "section" -> {
+                            section = Section.valueOf(p.getAttributeValue(null, "name"))
+                            sectionStart = out.size
+                            sectionKeywords = res("keywords")?.let(::getString)
+                        }
+                        "group" -> {
+                            heading = res("heading")
+                            groupShown = shown()
+                        }
+                        "setting" -> if (groupShown && shown()) {
+                            val title = res("title") ?: error("A setting without a title in settings_search.xml")
+                            val label = if (title == R.string.header_clock_size) clockSizeLabel(Prefs.headerClockSize) else getString(title)
+                            val desc = when (title) {
+                                R.string.fingerprint_fit -> fingerprintDesc()
+                                R.string.search_definitions -> definitionsDesc()
+                                else -> res("summary")?.let(::getString)
+                            }
+                            val sectionName = getString(section.title)
+                            val headingName = heading?.let(::getString)
+                            val path = if (headingName != null) "$sectionName › $headingName" else sectionName
+                            val other = listOfNotNull(sectionName, headingName, desc, res("keywords")?.let(::getString)).joinToString(" ")
+                            out += Entry(section, title, label, path, SettingMatch.Doc(label, other))
+                        }
+                    }
+                    org.xmlpull.v1.XmlPullParser.END_TAG -> when (p.name) {
+                        "group" -> {
+                            heading = null
+                            groupShown = true
+                        }
+                        // The page itself, unless a row already has its name (Edge handle's switch).
+                        "section" -> {
+                            val name = getString(section.title)
+                            if (out.subList(sectionStart, out.size).none { it.label == name }) {
+                                out.add(sectionStart, Entry(section, null, name, getString(R.string.settings_search_page),
+                                    SettingMatch.Doc(name, sectionKeywords ?: "")))
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            p.close()
+        }
+        return out
+    }
+
+    /**
+     * What a setting is set to, for a shown result: a switch's On or Off, or the picked option's
+     * name, read from the setting itself. Null for a row that shows no value.
+     */
+    private fun valueOf(e: Entry): String? {
+        fun onOff(on: Boolean) = getString(if (on) R.string.value_on else R.string.value_off)
+        fun <T> picked(options: List<Pair<T, Int>>, value: T) = options.firstOrNull { it.first == value }?.let { getString(it.second) }
+        return when (e.title) {
+            R.string.enabled -> onOff(Prefs.enabled)
+            R.string.settings_theme -> getString(themes[themeIndex()].second)
+            R.string.header_clock -> onOff(Prefs.headerClock)
+            R.string.header_time_format -> clockFormats.getOrNull(Prefs.headerClockFormat)?.let(::getString)
+            R.string.header_date_position -> getString(if (Prefs.headerDateBeside) R.string.header_date_beside else R.string.header_date_under)
+            R.string.header_date_align -> dateAligns.getOrNull(Prefs.headerDateAlign)?.let(::getString)
+            R.string.header_weekday -> onOff(Prefs.headerWeekday)
+            R.string.header_year -> onOff(Prefs.headerYear)
+            R.string.header_short_weekday -> onOff(Prefs.headerShortWeekday)
+            R.string.header_short_month -> onOff(Prefs.headerShortMonth)
+            R.string.header_settings -> onOff(Prefs.headerSettings)
+            R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.handle_enabled -> onOff(Prefs.handleEnabled)
+            R.string.handle_side -> getString(if (Prefs.handleRight) R.string.side_right else R.string.side_left)
+            R.string.handle_shape -> shapes.firstOrNull { it.second == Prefs.handleShape }?.let { getString(it.first) }
+            R.string.handle_fill -> picked(looks, Prefs.handleLook)
+            R.string.handle_colour -> picked(usualColours, Prefs.handleColour)
+            R.string.handle_new_colour -> picked(newColours, Prefs.handleNewColour)
+            R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
+            R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
+            R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
+            R.string.lock_privacy -> onOff(Prefs.lockHideContent)
+            R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
+            R.string.search_pull_down -> onOff(Prefs.pullDownSearch)
+            R.string.search_engine -> engines.getOrNull(Prefs.searchEngine)?.let(::getString)
+            R.string.search_find_contacts -> onOff(Prefs.searchContacts && granted(android.Manifest.permission.READ_CONTACTS))
+            R.string.search_calls -> onOff(Prefs.searchCalls && granted(android.Manifest.permission.CALL_PHONE))
+            R.string.search_currency_rates -> onOff(Prefs.currencyRates)
+            R.string.search_definitions -> onOff(Prefs.definitions)
+            R.string.search_find_calendar -> onOff(Prefs.searchCalendar && granted(android.Manifest.permission.READ_CALENDAR))
+            R.string.search_find_files -> onOff(app.chronotif.Files.on(this))
+            R.string.update_channel_label -> getString(if (Prefs.nightlyUpdates) R.string.update_nightly else R.string.update_stable)
+            R.string.update_auto -> onOff(Prefs.autoUpdate)
+            R.string.usage_data -> onOff(Prefs.usageData)
+            else -> null
+        }
+    }
+
+    /** Every search result's section, title and value, for a test to hold the index to the pages. */
+    internal fun searchIndex(): List<Triple<String, Int?, String?>> =
+        buildIndex().map { Triple(it.section.name, it.title, valueOf(it)) }
+
+    /** Result rows, made once and reused, so typing only rebinds them. */
+    private class ResultRow(val view: LinearLayout, val icon: ImageView, val label: TextView, val path: TextView, val value: TextView)
+    private val resultRows = ArrayList<ResultRow>()
+    private var noResults: TextView? = null
+
+    private fun resultRow(i: Int): ResultRow {
+        resultRows.getOrNull(i)?.let { return it }
+        val icon = ImageView(this).apply {
+            imageTintList = ColorStateList.valueOf(c.textSecondary)
+            scaleType = ImageView.ScaleType.CENTER
+        }
+        val label = text("", 16f).apply { maxLines = 2 }
+        val path = text("", 13f, secondary = true).apply { maxLines = 1 }
+        val value = text("", 13f, secondary = true).apply {
+            maxLines = 1
+            maxWidth = dp(120)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            background = c.pressable(0, 0f)
+            addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label)
+                addView(path, gap(2))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(20) })
+            addView(value, Ui.lp(-2).apply { marginStart = dp(12) })
+        }
+        results.addView(view, i, Ui.lp())
+        return ResultRow(view, icon, label, path, value).also { resultRows += it }
+    }
+
+    private fun bind(i: Int, s: Section, label: String, path: String?, value: String?, typed: String, entry: Entry?, onClick: () -> Unit) {
+        val r = resultRow(i)
+        r.icon.setImageResource(s.icon)
+        r.label.text = highlight(label, typed)
+        r.path.text = path
+        r.path.visibility = if (path == null) View.GONE else View.VISIBLE
+        r.value.text = value
+        r.value.visibility = if (value == null) View.GONE else View.VISIBLE
+        r.view.setTag(R.id.search_entry, entry)
+        r.view.setOnClickListener { onClick() }
+        r.view.visibility = View.VISIBLE
+    }
+
+    private fun showResults() {
+        val typed = query.text.toString()
+        clearQuery.visibility = if (typed.isEmpty()) View.GONE else View.VISIBLE
+        resultsScroll.scrollTo(0, 0)
+        var shown = 0
+        if (typed.isBlank()) {
+            // Before typing: the pages, as in the drawer.
+            for (s in Section.entries) bind(shown++, s, getString(s.title), null, null, typed, null) { closeSearch(); select(s) }
+        } else {
+            val all = index ?: buildIndex().also { index = it }
+            for (e in SettingMatch.search(all, typed, RESULTS) { it.doc }) {
+                bind(shown++, e.section, e.label, e.path, valueOf(e), typed, e) { pick(e) }
+            }
+        }
+        for (i in shown until resultRows.size) resultRows[i].view.visibility = View.GONE
+        val none = noResults ?: text("", 15f, secondary = true).apply {
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+            results.addView(this, Ui.lp())
+            noResults = this
+        }
+        none.text = if (shown == 0) getString(R.string.settings_search_none, typed.trim()) else ""
+        none.visibility = if (shown == 0) View.VISIBLE else View.GONE
+    }
+
+    /** The typed text, where the name has it, in bold and the accent colour. */
+    private fun highlight(label: String, typed: String): CharSequence {
+        val q = typed.trim()
+        val at = if (q.isEmpty()) -1 else label.indexOf(q, ignoreCase = true)
+        if (at < 0) return label
+        return android.text.SpannableString(label).apply {
+            setSpan(android.text.style.StyleSpan(Typeface.BOLD), at, at + q.length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(c.primary), at, at + q.length, 0)
+        }
+    }
+
+    /** Opens a result's page, scrolled to its row, which flashes so the eye finds it. */
+    private fun pick(e: Entry) {
+        closeSearch()
+        if (e.section != current) {
+            current = e.section
+            Prefs.settingsSection = e.section.name
+            show(e.section)
+            renderDrawer()
+        }
+        val title = e.title ?: return
+        page.post {
+            val row = body.findViewWithTag<View>(title) ?: return@post
+            var y = 0
+            var v: View = row
+            while (v !== body) {
+                y += v.top
+                v = v.parent as? View ?: break
+            }
+            page.smoothScrollTo(0, maxOf(0, y - dp(24)))
+            flash(row)
+        }
+    }
+
+    private fun flash(row: View) {
+        val radii = when (val bg = row.background) {
+            is GradientDrawable -> bg.cornerRadii
+            is android.graphics.drawable.RippleDrawable -> (bg.getDrawable(0) as? GradientDrawable)?.cornerRadii
+            else -> null
+        }
+        val glow = GradientDrawable().apply {
+            setColor(c.primary)
+            if (radii != null) cornerRadii = radii
+            alpha = 0
+        }
+        row.foreground = glow
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1400
+            startDelay = 250
+            addUpdateListener {
+                val t = it.animatedFraction
+                // Up quickly, then a slow fade.
+                glow.alpha = (60 * if (t < 0.2f) t / 0.2f else (1 - t) / 0.8f).toInt()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { row.foreground = null }
+            })
+            start()
+        }
+    }
+
+    // --- Setting helpers ---
+
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) =
         TextView(this).apply {
             text = s
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(if (secondary) palette.textSecondary else palette.text)
+            if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+            setTextColor(if (secondary) c.textSecondary else c.text)
+            setLineSpacing(0f, 1.1f)
         }
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
-    private fun section(title: Int) {
-        body.addView(text(getString(title), 13f, bold = true).apply {
-            setTextColor(Ui.accent(context))
-            isAllCaps = true
-        }, gap(28))
+    /**
+     * Rows joined into one [SettingGroup], under an optional heading. The helpers called in [block]
+     * add their rows to it.
+     */
+    private fun group(heading: Int? = null, block: () -> Unit): SettingGroup {
+        if (heading != null) body.addView(text(getString(heading), 14f, weight = 600).apply {
+            setTextColor(c.primary)
+            setPadding(dp(16), 0, dp(16), 0)
+        }, gap(24))
+        val g = SettingGroup(this, c)
+        body.addView(g, gap(if (heading != null) 10 else 16))
+        target = g
+        block()
+        target = body
+        return g
     }
 
-    private fun disconnected() = settled && ListenerService.isEnabled(this) && ListenerService.instance == null
+    /** Small print between groups. */
+    private fun footnote(s: CharSequence, top: Int = 12) {
+        body.addView(text(s, 13f, secondary = true).apply { setPadding(dp(4), 0, dp(4), 0) }, gap(top))
+    }
 
+    /**
+     * A row: optional [title], optional [desc], then [content] below or [trailing] beside them.
+     * Settings' search finds a titled row once it's listed in res/xml/settings_search.xml, where
+     * SettingsSearchTest expects every one.
+     */
+    private fun item(
+        title: Int?,
+        desc: CharSequence? = null,
+        trailing: View? = null,
+        content: View? = null,
+        onClick: (() -> Unit)? = null,
+    ): LinearLayout {
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            if (title != null) addView(text(getString(title), 16f, weight = 500))
+            if (desc != null) addView(text(desc, 13.5f, secondary = true), if (title != null) gap(3) else Ui.lp())
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            minimumHeight = dp(56)
+            if (title != null) tag = title
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+                if (trailing != null) addView(trailing, Ui.lp(-2).apply { marginStart = dp(16) })
+            }, Ui.lp())
+            if (content != null) addView(content, gap(if (title != null || desc != null) 12 else 0))
+            if (onClick != null) setOnClickListener { onClick() }
+        }
+        target.addView(row, Ui.lp())
+        return row
+    }
+
+    /** A pill-shaped button: filled for the thing to do next, tonal otherwise. */
+    private fun button(label: CharSequence, filled: Boolean, onClick: () -> Unit) = text(label, 14f, weight = 600).apply {
+        gravity = Gravity.CENTER
+        minHeight = dp(40)
+        setPadding(dp(20), 0, dp(20), 0)
+        setTextColor(if (filled) c.onPrimary else c.text)
+        background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
+        setOnClickListener { onClick() }
+    }
+
+    private fun toggle(title: Int, desc: Int?, value: () -> Boolean, onChange: (Boolean) -> Unit): M3Switch {
+        val sw = M3Switch(this, c)
+        sw.setChecked(value(), animate = false)
+        val row = item(title, desc?.let { getString(it) }, trailing = sw)
+        row.accessibilityDelegate = M3Switch.RowAccessibility(sw)
+        row.setOnClickListener {
+            sw.setChecked(!sw.isChecked, animate = true)
+            onChange(sw.isChecked)
+            changed()
+            renderDrawer()
+        }
+        // Kept in step with the setting, which a checklist step above may change, or a permission taken away.
+        refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
+        return sw
+    }
+
+    // --- Search's checklist ([SearchSetup]).
+
+    /** Search's card and steps: what it can do once allowed, its widget, and the tile as an extra. */
+    private fun searchChecklist() {
+        val counted = SearchSetup.counted
+        progressCard({ counted.size - SearchSetup.left(this) }, counted.size) {
+            SearchSetup.next(this)?.let { getString(R.string.search_setup_next, getString(stepTitle(it))) }
+                ?: getString(R.string.search_setup_done)
+        }
+        group(R.string.search_setup) {
+            searchStep(SearchSetup.Step.CONTACTS, R.string.search_setup_contacts_desc, R.string.allow,
+                permissionRequest(android.Manifest.permission.READ_CONTACTS) { Prefs.searchContacts = it })
+            searchStep(SearchSetup.Step.CALLS, R.string.search_setup_calls_desc, R.string.allow,
+                permissionRequest(android.Manifest.permission.CALL_PHONE) { Prefs.searchCalls = it })
+            searchStep(SearchSetup.Step.CURRENCY, R.string.search_setup_currency_desc, R.string.turn_on, onAct = {
+                Prefs.currencyRates = true
+                refreshAll()
+            })
+            searchStep(SearchSetup.Step.DEFINITIONS, getString(R.string.search_setup_definitions_desc, size(app.chronotif.Dictionary.DOWNLOAD_BYTES)),
+                R.string.turn_on, onAct = {
+                    app.chronotif.Dictionary.turnOn(this)
+                    refreshAll()
+                })
+            searchStep(SearchSetup.Step.CALENDAR, R.string.search_setup_calendar_desc, R.string.allow,
+                permissionRequest(android.Manifest.permission.READ_CALENDAR) { Prefs.searchCalendar = it })
+            searchStep(SearchSetup.Step.FILES,
+                if (app.chronotif.Files.allFilesBuild(this)) R.string.search_setup_files_desc else R.string.search_setup_files_media_desc,
+                R.string.allow, askFiles)
+            searchStep(SearchSetup.Step.WIDGET, R.string.search_setup_widget_desc, R.string.add, ::addSearchWidget,
+                hint = { getString(R.string.search_setup_widget_manual).takeUnless { canPinWidget() } })
+            searchStep(SearchSetup.Step.TILE, R.string.search_setup_tile_desc, R.string.add, ::addSearchTile,
+                hint = { getString(R.string.search_setup_tile_manual).takeIf { Build.VERSION.SDK_INT < 33 } })
+        }
+    }
+
+    private fun stepTitle(step: SearchSetup.Step) = SearchSetup.title(step)
+
+    /**
+     * One step of Search's checklist: a mark, its name and what it does, then [act] (Allow, Turn on
+     * or Add) and Not now. Done, it shows a check and no buttons; put off, it keeps [act] so the
+     * user can still do it here. The optional tile has no Not now and never counts. When the
+     * step's own button can't work, [hint] says how to do it by hand.
+     */
+    private fun searchStep(step: SearchSetup.Step, desc: Int, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) =
+        searchStep(step, getString(desc), act, onAct, hint)
+
+    private fun searchStep(step: SearchSetup.Step, desc: String, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) {
+        val title = stepTitle(step)
+        val mark = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
+        val descView = text("", 13.5f, secondary = true)
+        val hintView = text("", 13f, secondary = true)
+        val action = button(getString(act), filled = true, onAct)
+        val notNow = button(getString(R.string.not_now), filled = false) {
+            SearchSetup.skip(step)
+            refreshAll()
+        }
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(action, LinearLayout.LayoutParams(-2, -2))
+            if (step.counted) addView(notNow, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(14), dp(18), dp(14))
+            tag = title
+            addView(mark, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(1) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(getString(title), 16f, weight = 500))
+                addView(descView, gap(3))
+                addView(hintView, gap(6))
+                addView(buttons, gap(12))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+        }
+        target.addView(row, Ui.lp())
+        refreshers += {
+            val done = SearchSetup.done(this, step)
+            val skipped = !done && SearchSetup.skipped(step)
+            mark.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                when {
+                    done -> setColor(c.goodContainer)
+                    skipped -> setColor(c.highest)
+                    else -> setStroke(dp(2), c.outline)
+                }
+            }
+            mark.setImageResource(if (done) R.drawable.ic_check else 0)
+            mark.imageTintList = ColorStateList.valueOf(c.good)
+            val placed = step == SearchSetup.Step.WIDGET || step == SearchSetup.Step.TILE
+            descView.text = when {
+                done -> getString(if (placed) R.string.search_setup_added else R.string.search_setup_on)
+                skipped -> getString(if (placed) R.string.search_setup_skipped_widget else R.string.search_setup_skipped)
+                step.counted -> desc
+                else -> getString(R.string.search_setup_optional, desc)
+            }
+            descView.setTextColor(if (done) c.good else c.textSecondary)
+            val h = if (done) null else hint()
+            hintView.text = h
+            hintView.visibility = if (h == null) View.GONE else View.VISIBLE
+            // A button that can't work is left out; the hint says what to do instead.
+            action.visibility = if (h == null) View.VISIBLE else View.GONE
+            notNow.visibility = if (skipped || !step.counted) View.GONE else View.VISIBLE
+            buttons.visibility = if (done || (action.visibility == View.GONE && notNow.visibility == View.GONE)) View.GONE
+            else View.VISIBLE
+        }
+    }
+
+    private fun canPinWidget() = SearchSetup.canPinWidget(this)
+
+    private fun addSearchWidget() = SearchSetup.pinWidget(this)
+
+    private fun addSearchTile() = SearchSetup.addTile(this) { refreshAll() }
+
+    /** What to do with a permission answer, by request code: a switch or a checklist step waits on each. */
+    private val pendingPermission = HashMap<Int, (Boolean) -> Unit>()
+
+    private fun granted(permission: String) =
+        checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Turns on what needs [permission]: at once if it's granted, otherwise after Android asks and
+     * the user allows it. [set] gets the answer.
+     */
+    private fun permissionRequest(permission: String, set: (Boolean) -> Unit): () -> Unit {
+        val code = REQUEST_SEARCH_PERMISSION + pendingPermission.size
+        pendingPermission[code] = set
+        return {
+            if (!granted(permission)) {
+                requestPermissions(arrayOf(permission), code)
+            } else {
+                set(true)
+                refreshAll()
+            }
+        }
+    }
+
+    /**
+     * A switch that needs [permission] (ADR 0008): turning it on asks for it, and it stays on only
+     * if granted. Once Android stops asking, the switch points to the app's permission page.
+     */
+    private fun permissionToggle(title: Int, desc: Int, permission: String, value: () -> Boolean, set: (Boolean) -> Unit) {
+        lateinit var s: M3Switch
+        val ask = permissionRequest(permission) { granted ->
+            set(granted)
+            s.setChecked(granted, animate = true)
+        }
+        s = toggle(title, desc, { value() && granted(permission) }) { on ->
+            if (!on || granted(permission)) set(on) else ask()
+        }
+    }
+
+    /**
+     * Turns on Files (ADR 0023). All files access isn't a permission Android asks about: it's a
+     * page in Android's settings, so the switch is set first and shows on once the user is back
+     * with it allowed. A build without it asks for the media permissions instead.
+     */
+    private val askFiles: () -> Unit by lazy {
+        val media = app.chronotif.Files.mediaPermissions(this)
+        val code = REQUEST_SEARCH_PERMISSION + pendingPermission.size
+        pendingPermission[code] = { granted -> Prefs.searchFiles = granted || app.chronotif.Files.allowed(this) }
+        val ask: () -> Unit = {
+            when {
+                app.chronotif.Files.allowed(this) -> {
+                    Prefs.searchFiles = true
+                    refreshAll()
+                }
+                app.chronotif.Files.allFilesBuild(this) -> {
+                    Prefs.searchFiles = true
+                    android.widget.Toast.makeText(this, R.string.search_files_page, android.widget.Toast.LENGTH_LONG).show()
+                    open(app.chronotif.Files.allFilesPage(this))
+                }
+                media.isNotEmpty() -> requestPermissions(media, code)
+            }
+        }
+        ask
+    }
+
+    private fun size(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(this, bytes)
+
+    private fun definitionsDesc() = getString(R.string.search_definitions_desc,
+        size(app.chronotif.Dictionary.DOWNLOAD_BYTES), size(app.chronotif.Dictionary.INSTALLED_BYTES))
+
+    /**
+     * Definitions (ADR 0026). Turning it on starts the download at once; the line under the switch
+     * follows it. Turning it off deletes the dictionary, so it asks first: Cancel leaves it on.
+     */
+    private fun definitionsToggle() {
+        val download = size(app.chronotif.Dictionary.DOWNLOAD_BYTES)
+        val installed = size(app.chronotif.Dictionary.INSTALLED_BYTES)
+        val sw = M3Switch(this, c)
+        sw.setChecked(Prefs.definitions, animate = false)
+        val status = text("", 13f, secondary = true)
+        val row = item(R.string.search_definitions, definitionsDesc(), trailing = sw, content = status)
+
+        row.accessibilityDelegate = M3Switch.RowAccessibility(sw)
+        row.setOnClickListener {
+            if (!Prefs.definitions) {
+                app.chronotif.Dictionary.turnOn(this)
+                changed()
+                refreshAll()
+                renderDrawer()
+                return@setOnClickListener
+            }
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.search_definitions_delete_title)
+                .setMessage(getString(R.string.search_definitions_delete_body, installed, download))
+                .setPositiveButton(R.string.search_definitions_delete) { _, _ ->
+                    app.chronotif.Dictionary.turnOff(this)
+                    changed()
+                    refreshAll()
+                    renderDrawer()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        refreshers += {
+            if (sw.isChecked != Prefs.definitions) sw.setChecked(Prefs.definitions, animate = true)
+            val line = when (app.chronotif.Dictionary.state()) {
+                app.chronotif.Dictionary.State.OFF -> null
+                app.chronotif.Dictionary.State.DOWNLOADING -> getString(R.string.search_definitions_downloading, app.chronotif.Dictionary.progress)
+                app.chronotif.Dictionary.State.FAILED -> getString(R.string.search_definitions_waiting)
+                app.chronotif.Dictionary.State.READY -> getString(R.string.search_definitions_ready, installed)
+            }
+            status.text = line
+            status.visibility = if (line == null) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun filesToggle() {
+        val desc = if (app.chronotif.Files.allFilesBuild(this)) R.string.search_find_files_desc else R.string.search_find_files_media_desc
+        toggle(R.string.search_find_files, desc, { app.chronotif.Files.on(this) }) { on ->
+            if (!on) Prefs.searchFiles = false else askFiles()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val answer = pendingPermission[requestCode] ?: return
+        // Files asks for photos, videos and music at once; any one of them is enough.
+        val granted = grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        answer(granted)
+        refreshAll()
+        if (!granted && permissions.firstOrNull()?.let(::shouldShowRequestPermissionRationale) == false) {
+            android.widget.Toast.makeText(this, R.string.search_permission_denied, android.widget.Toast.LENGTH_LONG).show()
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    /**
+     * A permission Chronotif asks for elsewhere, with a button that opens it. [granted] null means
+     * Android can't tell us, so the button just opens the page.
+     */
     private fun permission(
         title: Int,
         desc: Int,
@@ -321,32 +2095,22 @@ class SetupActivity : Activity() {
         broken: () -> Boolean = { false },
         onClick: () -> Unit,
     ): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(getString(title), 16f))
-            addView(text(getString(desc), 13f, secondary = true))
-        }
-        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        val button = Button(this).apply { setOnClickListener { onClick() } }
-        row.addView(button, Ui.lp(-2).apply { marginStart = dp(12) })
-        body.addView(row, gap(12))
+        val button = button("", filled = true, onClick)
+        val row = item(title, getString(desc), trailing = button)
         val refresh = {
             if (granted == null) {
                 button.setText(R.string.open)
+                styleButton(button, filled = false)
             } else {
                 // Stays tappable when granted: ROMs can drop a grant (or the binding) behind
                 // our back, and the settings screen is the only way to repair it.
-                button.setText(
-                    when {
-                        !granted() -> R.string.grant
-                        broken() -> R.string.reconnect
-                        else -> R.string.granted
-                    },
-                )
+                val ok = granted() && !broken()
+                button.setText(when {
+                    !granted() -> R.string.grant
+                    broken() -> R.string.reconnect
+                    else -> R.string.granted
+                })
+                styleButton(button, filled = !ok)
             }
         }
         refresh()
@@ -354,31 +2118,292 @@ class SetupActivity : Activity() {
         return row
     }
 
-    private fun toggle(title: Int, desc: Int?, value: () -> Boolean, onChange: (Boolean) -> Unit) {
-        val s = Switch(this).apply {
-            text = getString(title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(palette.text)
-            isChecked = value()
-            setOnCheckedChangeListener { _, v -> onChange(v) }
-        }
-        body.addView(s, gap(12))
-        if (desc != null) body.addView(text(getString(desc), 13f, secondary = true))
+    private fun styleButton(b: TextView, filled: Boolean) {
+        b.setTextColor(if (filled) c.onPrimary else c.text)
+        b.background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
     }
 
-    private fun radios(labels: List<Int>, selected: Int, vertical: Boolean = false, onPick: (Int) -> Unit) {
-        val group = RadioGroup(this).apply {
-            orientation = if (vertical) RadioGroup.VERTICAL else RadioGroup.HORIZONTAL
+    /**
+     * A setup step: a check once [done], else a button that does it. A [broken] step (done but not
+     * working) gets the button back, and [hint] explains what's wrong.
+     */
+    private fun step(
+        title: Int,
+        desc: Int,
+        done: () -> Boolean,
+        broken: () -> Boolean = { false },
+        hint: () -> String? = { null },
+        onClick: () -> Unit,
+    ) {
+        val mark = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
+        val titleView = text(getString(title), 16f, weight = 500)
+        val descView = text("", 13.5f, secondary = true)
+        val hintView = text("", 13f, secondary = true)
+        val action = button(getString(R.string.allow), filled = true, onClick)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(14), dp(18), dp(14))
+            tag = title
+            addView(mark, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(1) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(titleView)
+                addView(descView, gap(3))
+                addView(hintView, gap(6))
+                addView(action, gap(12).apply { width = -2 })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+            // Done stays tappable: ROMs drop grants, and their settings page is where to fix it.
+            setOnClickListener { onClick() }
         }
-        labels.forEachIndexed { i, l ->
-            group.addView(RadioButton(this).apply {
-                id = View.generateViewId()
-                setText(l)
-                setTextColor(palette.text)
-                isChecked = i == selected
-                setOnClickListener { onPick(i) }
-            })
+        target.addView(row, Ui.lp())
+        refreshers += {
+            val ok = done() && !broken()
+            mark.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (ok) setColor(c.goodContainer) else setStroke(dp(2), if (broken()) c.error else c.outline)
+            }
+            mark.setImageResource(if (ok) R.drawable.ic_check else 0)
+            mark.imageTintList = ColorStateList.valueOf(c.good)
+            descView.text = if (ok) getString(R.string.step_allowed) else getString(desc)
+            descView.setTextColor(if (ok) c.good else c.textSecondary)
+            val h = if (ok) null else hint()
+            hintView.text = h
+            hintView.visibility = if (h == null) View.GONE else View.VISIBLE
+            action.visibility = if (ok) View.GONE else View.VISIBLE
+            action.setText(if (broken()) R.string.reconnect else R.string.allow)
         }
-        body.addView(group)
+    }
+
+    /** A pick of one, picked by tapping it. Notifies [onPick] and updates the drawer. */
+    private fun choose(views: List<View>, selected: Int, style: (View, Boolean) -> Unit, onPick: (Int) -> Unit) {
+        views.forEachIndexed { i, v ->
+            style(v, i == selected)
+            v.setOnClickListener {
+                views.forEachIndexed { j, w -> style(w, j == i) }
+                onPick(i)
+                changed()
+                renderDrawer()
+            }
+        }
+    }
+
+    /** Two or three options joined into a button group, the picked one a filled pill with a check. */
+    private fun segmented(title: Int, labels: List<String>, selected: Int, note: String? = null, onPick: (Int) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            dividerDrawable = GradientDrawable().apply { setSize(dp(2), 0) }
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        }
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val full = dp(20).toFloat()
+        val tight = dp(6).toFloat()
+        val check = getDrawable(R.drawable.ic_check)!!.mutate()
+        val views = labels.mapIndexed { i, l ->
+            text(l, 14f, weight = 500).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+                minHeight = dp(40)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                compoundDrawablePadding = dp(4)
+            }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
+        }
+        fun radii(i: Int, picked: Boolean): FloatArray {
+            if (picked) return FloatArray(8) { full }
+            val first = if (rtl) i == labels.size - 1 else i == 0
+            val last = if (rtl) i == 0 else i == labels.size - 1
+            val l = if (first) full else tight
+            val r = if (last) full else tight
+            return floatArrayOf(l, l, r, r, r, r, l, l)
+        }
+        choose(views, selected, { v, on ->
+            val i = views.indexOf(v)
+            v.background = c.pressable(if (on) c.primary else c.highest, radii(i, on))
+            (v as TextView).setTextColor(if (on) c.onPrimary else c.text)
+            v.setCompoundDrawablesRelativeWithIntrinsicBounds(if (on) check else null, null, null, null)
+            v.compoundDrawableTintList = ColorStateList.valueOf(c.onPrimary)
+            v.isSelected = on
+        }, onPick)
+        return item(title, note, content = row).also { labelStyle(it, title) }
+    }
+
+    /** Options as tiles in [columns], each with an optional picture above its name, one picked. */
+    private fun tiles(
+        title: Int,
+        options: List<Pair<String, (() -> View)?>>,
+        columns: Int,
+        selected: Int,
+        note: String? = null,
+        onPick: (Int) -> Unit,
+    ): View {
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val views = options.map { (name, picture) ->
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                minimumHeight = dp(52)
+                picture?.let { addView(it(), LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(6) }) }
+                addView(text(name, 13f, weight = 500).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 3
+                })
+            }
+        }
+        choose(views, selected, { v, on ->
+            v.background = c.pressable(if (on) c.primaryContainer else c.high, dp(if (on) 22 else 14).toFloat())
+            ((v as LinearLayout).getChildAt(v.childCount - 1) as TextView).setTextColor(if (on) c.onPrimaryContainer else c.text)
+            v.isSelected = on
+        }, onPick)
+        views.chunked(columns).forEachIndexed { r, chunk ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (col in 0 until columns) {
+                val v = chunk.getOrNull(col) ?: View(this)
+                row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(6) })
+            }
+            grid.addView(row, gap(if (r == 0) 0 else 6))
+        }
+        return item(title, note, content = grid).also { labelStyle(it, title) }
+    }
+
+    /** Colour dots, wrapping to fit; a null colour is "none", drawn struck through. */
+    private fun swatches(title: Int, colours: List<Int?>, names: List<Int>, selected: Int, onPick: (Int) -> Unit): View {
+        val size = dp(40)
+        val gapPx = dp(6)
+        val sideWidth = if (wide) drawerWidth else 0
+        val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
+        val perRow = (room / (size + gapPx)).coerceAtLeast(3)
+        val views = colours.mapIndexed { i, col -> Swatch(this, col, c.high, c.primary).apply { contentDescription = getString(names[i]) } }
+        choose(views, selected, { v, on -> (v as Swatch).picked = on; v.isSelected = on }, onPick)
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        views.chunked(perRow).forEachIndexed { r, chunk ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            chunk.forEach { row.addView(it, LinearLayout.LayoutParams(size, size).apply { marginEnd = gapPx }) }
+            grid.addView(row, gap(if (r == 0) 0 else 4))
+        }
+        return item(title, null, content = grid).also { labelStyle(it, title) }
+    }
+
+    /** A thick Material 3 slider; [label] replaces the title with one that shows the value. */
+    private fun slider(title: Int, max: Int, progress: Int, label: ((Int) -> String)? = null, onChange: (Int) -> Unit): View {
+        val bar = SeekBar(this).apply {
+            this.max = max
+            this.progress = progress
+            val r = dp(8).toFloat()
+            progressDrawable = LayerDrawable(arrayOf(
+                Ui.rounded(if (c.dark) c.highest else c.primaryContainer, r),
+                ClipDrawable(Ui.rounded(c.primary, r), Gravity.START, ClipDrawable.HORIZONTAL),
+            )).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            }
+            // A narrow bar with a gap either side, cut out of the track.
+            thumb = InsetDrawable(GradientDrawable().apply {
+                setColor(c.primary)
+                cornerRadius = dp(2).toFloat()
+                setSize(dp(4), dp(40))
+            }, dp(6), 0, dp(6), 0)
+            splitTrack = true
+            minHeight = dp(16)
+            maxHeight = dp(16)
+            setPadding(dp(8), 0, dp(8), 0)
+            background = null
+        }
+        val row = item(title, null, content = bar).also { labelStyle(it, title) }
+        val titleView = (row.getChildAt(0) as LinearLayout).getChildAt(0).let { (it as LinearLayout).getChildAt(0) as TextView }
+        if (label != null) titleView.text = label(progress)
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                if (label != null) titleView.text = label(p)
+                onChange(p)
+                changed()
+            }
+            override fun onStartTrackingTouch(s: SeekBar) {}
+            override fun onStopTrackingTouch(s: SeekBar) {}
+        })
+        return row
+    }
+
+    /** A control's title reads as a small label over it, so the control is what stands out. */
+    private fun labelStyle(row: View, title: Int) {
+        val texts = ((row as LinearLayout).getChildAt(0) as LinearLayout).getChildAt(0) as LinearLayout
+        (texts.getChildAt(0) as TextView).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(c.textSecondary)
+        }
+        row.tag = title
+    }
+
+    /** One colour dot; picked, it's ringed in the accent colour. */
+    private class Swatch(context: Context, private val colour: Int?, private val empty: Int, private val accent: Int) : View(context) {
+        var picked = false
+            set(v) {
+                field = v
+                invalidate()
+            }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            background = Ui.pressable(0, context.dp(20).toFloat(), 0x22808080)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val c = width / 2f
+            val r = c - context.dp(6)
+            paint.style = Paint.Style.FILL
+            paint.color = colour?.let { it or 0xFF000000.toInt() } ?: empty
+            canvas.drawCircle(c, c, r, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = context.dp(1).toFloat()
+            paint.color = 0x55808080
+            canvas.drawCircle(c, c, r, paint)
+            if (colour == null) {
+                // None: struck through.
+                paint.strokeWidth = context.dp(2).toFloat()
+                paint.color = 0xFF808088.toInt()
+                val d = r * 0.7f
+                canvas.drawLine(c - d, c + d, c + d, c - d, paint)
+            }
+            if (picked) {
+                paint.strokeWidth = context.dp(2).toFloat()
+                paint.color = accent
+                canvas.drawCircle(c, c, c - context.dp(2), paint)
+            }
+        }
+    }
+
+    /**
+     * Holds the drawer and notices a sideways swipe across it ([onLeft] closes it) without getting
+     * in the way of taps and scrolling.
+     */
+    private class Swipes(context: Context, private val onRight: () -> Unit, private val onLeft: () -> Unit) : FrameLayout(context) {
+        private var downX = 0f
+        private var downY = 0f
+        private var done = false
+        private val reach = context.dp(48)
+
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    done = false
+                }
+                MotionEvent.ACTION_MOVE -> if (!done) {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (abs(dx) > reach && abs(dx) > abs(dy) * 2) {
+                        done = true
+                        val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        if (dx > 0) onRight() else onLeft()
+                        return true
+                    }
+                }
+            }
+            if (done) return true
+            return super.dispatchTouchEvent(e)
+        }
     }
 }

@@ -3,6 +3,7 @@
 package app.chronotif.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,6 +71,42 @@ class AttentionTest {
         // Message times come from the sender's clock; a New conversation still shows its latest.
         assertEquals(1, Attention.newMessages(listOf(5, 10), lastCheck = 15))
         assertEquals(0, Attention.newMessages(emptyList(), lastCheck = 15))
+    }
+
+    @Test
+    fun aConversationsMessagesSplitAtTheCheckWithHiddenOnesLeftOut() {
+        // Messages are (id, time); the chat arrived at 30, after the check at 15.
+        val msgs = listOf("a" to 5L, "b" to 10L, "c" to 20L, "d" to 30L)
+        val chat = N("chat", "chat", 30)
+        fun split(item: N, hidden: Set<String>) =
+            Attention.split(item, 15, msgs, time = { it.second }, hidden = { it.first in hidden })
+        split(chat, emptySet()).let {
+            assertEquals(listOf("c", "d"), it.new.map { m -> m.first })
+            assertEquals(listOf("a", "b"), it.earlier.map { m -> m.first })
+        }
+        split(chat, setOf("c", "a")).let {
+            assertEquals(listOf("d"), it.new.map { m -> m.first })
+            assertEquals(listOf("b"), it.earlier.map { m -> m.first })
+        }
+        // A checked conversation has nothing New, whatever its message times.
+        assertEquals(emptyList<Pair<String, Long>>(), split(N("chat", "chat", 10), emptySet()).new)
+        assertEquals(4, split(N("chat", "chat", 10), emptySet()).earlier.size)
+    }
+
+    @Test
+    fun swipingAwayTheOnlyNewMessageLeavesNothingNewThoughCheckedOnesRemain() {
+        val msgs = listOf("seen" to 5L, "new" to 30L)
+        val chat = N("chat", "chat", 30)
+        fun showsNew(hidden: Set<String>) =
+            Attention.showsNew(chat, 15, msgs, time = { it.second }, hidden = { it.first in hidden })
+        assertTrue(showsNew(emptySet()))
+        val split = Attention.split(chat, 15, msgs, time = { it.second }, hidden = { it.first == "new" })
+        assertTrue("The checked message isn't moved up into New", split.new.isEmpty())
+        assertEquals(listOf("seen"), split.earlier.map { it.first })
+        assertFalse(showsNew(setOf("new")))
+        // A New notification without messages shows in New; a checked one doesn't.
+        assertTrue(Attention.showsNew(chat, 15, emptyList<Pair<String, Long>>(), { it.second }, { false }))
+        assertFalse(Attention.showsNew(N("x", "mail", 10), 15, emptyList<Pair<String, Long>>(), { it.second }, { false }))
     }
 
     @Test
@@ -161,5 +198,42 @@ class AttentionTest {
         assertEquals(RelTime.Label.Hours(3), RelTime.of(now, now - 3 * 3_600_000, today))
         assertEquals(RelTime.Label.Yesterday, RelTime.of(now, today - 8 * 3_600_000, today))
         assertEquals(RelTime.Label.Older, RelTime.of(now, today - 3 * day, today))
+    }
+
+    @Test
+    fun aNotificationBackFromASnoozeArrivesWhenItIsPostedAgain() {
+        // Android reposts it as it was; Chronotif passes the time it came back.
+        assertEquals(90_000, AlertClock().onPosted("chat", 90_000, signature = 1, quiet = true, conversation = true,
+            message = MessageStamp(1_000, 1), returned = true))
+        assertEquals(90_000, AlertClock().onPosted("mail", 90_000, signature = 1, quiet = true, returned = true))
+    }
+
+    @Test
+    fun snoozeTimesAndTomorrowMorningAfterMidnight() {
+        val zone = java.time.ZoneId.of("Asia/Jakarta")
+        fun at(day: Int, hour: Int, minute: Int = 0) =
+            java.time.LocalDateTime.of(2026, 11, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
+        val now = at(20, 14, 30)
+        assertEquals(now + 15 * 60_000, Snooze.until(SnoozeFor.MINUTES_15, now, zone))
+        assertEquals(now + 3 * 3_600_000, Snooze.until(SnoozeFor.HOURS_3, now, zone))
+        assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, now, zone))
+        assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(20, 23, 50), zone))
+        // At 1 a.m. "tomorrow morning" is the one about to come, not the day after.
+        assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(21, 1), zone))
+        assertEquals(at(22, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(21, 4), zone))
+    }
+
+    @Test
+    fun aPickedSnoozeTimeIsTheNextTimeItComesRound() {
+        val zone = java.time.ZoneId.of("Asia/Jakarta")
+        fun at(day: Int, hour: Int, minute: Int = 0) =
+            java.time.LocalDateTime.of(2026, 11, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
+        val now = at(20, 14, 30)
+        assertEquals(at(20, 18), Snooze.at(java.time.LocalTime.of(18, 0), now, zone))
+        assertEquals("Already past today: tomorrow", at(21, 9), Snooze.at(java.time.LocalTime.of(9, 0), now, zone))
+        assertEquals("Right now is tomorrow's", at(21, 14, 30), Snooze.at(java.time.LocalTime.of(14, 30), now, zone))
+        assertEquals(java.time.LocalTime.of(15, 30), Snooze.suggested(now, zone))
+        assertEquals(java.time.LocalTime.of(15, 35), Snooze.suggested(at(20, 14, 31), zone))
+        assertEquals(java.time.LocalTime.of(0, 0), Snooze.suggested(at(20, 22, 58), zone))
     }
 }
