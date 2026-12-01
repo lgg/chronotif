@@ -118,7 +118,7 @@ class UsageDataTest {
     }
 
     @Test
-    fun turningOffForgetsAWaitingBatchAndSendsOnlyTheLastEvent() {
+    fun turningOffForgetsAWaitingBatchWithoutSendingAnyMore() {
         count(1)
         dayEnds()
         answer = 503
@@ -152,5 +152,22 @@ class UsageDataTest {
         assertTrue(sent[1].contains("\"update_outcome_manual\":false"))
         assertTrue(sent[1].contains("\"perm_notifications\":"))
         assertTrue(sent[1].contains("\"perm_install\":"))
+    }
+
+    @Test fun queuedOptInCannotRecreateDataAfterOptOut() {
+        UsageData.set(false)
+        val pending = ArrayList<Runnable>()
+        UsageData.worker = Executor { pending += it }
+        try {
+            UsageData.set(true)
+            UsageData.set(false)
+            pending.forEach { it.run() }
+            assertEquals(false, Prefs.usageData)
+            assertNull(Prefs.usageId)
+            assertNull(Prefs.usageBatch)
+            assertEquals(1, sent.size)
+        } finally {
+            UsageData.worker = Executor { it.run() }
+        }
     }
 }

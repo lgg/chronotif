@@ -2,7 +2,7 @@
 
 Chronotif sends **Usage data** to PostHog, on PostHog's servers in the EU, so the app can be improved from how it's really used. This page lists everything that's sent. The code that sends it is [`UsageData.kt`](../app/src/main/java/app/chronotif/UsageData.kt), and [`core/Usage.kt`](../app/src/main/java/app/chronotif/core/Usage.kt) holds the full list of counts. The decision and its reasons are in [ADR 0016](adr/0016-chronotif-sends-usage-data.md).
 
-Usage data is on unless you turn it off: **Settings → Privacy and about → Usage data**.
+In this fork, Usage data is **off by default**. Release builds can opt in under **Settings → Privacy and about → Usage data**; test builds have no key and cannot send. See [fork policy](fork-policy.md).
 
 ## Never sent
 
@@ -102,9 +102,9 @@ Sent the next time Chronotif starts after a crash, with the phone details from `
 
 The exception's **message is never sent**. A message can quote whatever value the app was handling, and in Chronotif that is often a notification.
 
-### `usage_data_off`
+### Turning Usage data off
 
-Sent once when Usage data is turned off, with `$app_version` and `channel` only. Then the install ID and everything waiting to be sent are deleted, and nothing more is sent.
+No opt-out event is sent in this fork. The install ID and queued data are deleted. A network request already in flight cannot be recalled.
 
 ## When sending fails
 

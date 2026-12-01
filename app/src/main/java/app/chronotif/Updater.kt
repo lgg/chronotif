@@ -34,11 +34,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Updates from GitHub Releases (ADR 0027): the daily check finds the newest release tag on
- * github.com and downloads the APK plus its `.sha256` on any network. With Auto-update on, and
- * Android allowing it, the update installs by itself. Otherwise Android asks first, and that
- * question is Update available: on Stable it comes back each day until installed, on Nightly
- * once per build.
+ * Fork updates come from lgg/chronotif. The daily release check only downloads an APK
+ * when Auto-update is enabled. Otherwise it offers an update in Settings without a download.
+ * Test packages never use PackageInstaller for release updates.
  *
  * It reads github.com pages, not api.github.com, whose anonymous quota of 60 requests an hour is
  * shared by everyone behind the same IP address (ADR 0006). CI names the assets after the tag, so
@@ -168,10 +166,9 @@ object Updater {
             clearNotification(context)
             return
         }
-        if (!Prefs.autoUpdate) {
-            js.cancel(INSTALL_JOB_ID)
-            stopDaily()
-        }
+        // Cancelling the battery job invokes onStopJob when it is running.
+        // Do not stop a normal daily availability check: it must call jobFinished.
+        if (!Prefs.autoUpdate) js.cancel(INSTALL_JOB_ID)
         // Older versions kept the install waiting for Wi-Fi; it now runs on any network.
         @Suppress("DEPRECATION")
         if (js.getPendingJob(INSTALL_JOB_ID)?.networkType == JobInfo.NETWORK_TYPE_UNMETERED) js.cancel(INSTALL_JOB_ID)
@@ -254,6 +251,9 @@ object Updater {
                 c.goOn()
                 when {
                     r == null || !Version.isNewer(r.version, BuildConfig.VERSION_NAME) -> {
+                        Prefs.updateAvailable = null
+                        Prefs.updateOffered = null
+                        clearNotification(app)
                         outcome(Outcome.CURRENT, manual = manual)
                         status(R.string.update_none, BuildConfig.VERSION_NAME)
                     }
@@ -430,14 +430,21 @@ object Updater {
                     session.fsync(out)
                 }
                 c.goOn()
-            val result = Intent(context, UpdateReceiver::class.java)
-                .setAction(UpdateReceiver.ACTION_STATUS)
-                .putExtra(EXTRA_VERSION, version)
-            // Mutable: the installer adds the status and confirmation intent as extras.
-            val pi = PendingIntent.getBroadcast(
-                context, id, result,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            )
+                if (!c.manual && !Prefs.autoUpdate) {
+                    // Consent may have changed while copying the APK into the session.
+                    installer.abandonSession(id)
+                    offerAvailable(context, version)
+                    outcome(Outcome.AVAILABLE, manual = false)
+                    return
+                }
+                val result = Intent(context, UpdateReceiver::class.java)
+                    .setAction(UpdateReceiver.ACTION_STATUS)
+                    .putExtra(EXTRA_VERSION, version)
+                // Mutable: the installer adds the status and confirmation intent as extras.
+                val pi = PendingIntent.getBroadcast(
+                    context, id, result,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
                 session.commit(pi.intentSender)
             }
         } catch (e: Exception) {
@@ -515,8 +522,11 @@ object Updater {
         Prefs.updateAvailable = version
         if (!canNotify(context)) return
         Prefs.updateOffered = version
+        val tap = PendingIntent.getActivity(context, 2,
+            Intent(context, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_UPDATES, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         notify(context, context.getString(R.string.update_available_title, version),
-            context.getString(R.string.update_available_manual_body), null)
+            context.getString(R.string.update_available_manual_body), tap)
     }
 
     /** The version Update available offers, while it's newer than this one. */

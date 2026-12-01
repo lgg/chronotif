@@ -106,8 +106,9 @@ class SetupActivity : Activity() {
         /** Results shown at most; more means the query is too short to be useful. */
         const val RESULTS = 30
         /** Every field Usage data sends, for people using the app. */
-        const val USAGE_DATA_DOC = "https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md"
-        const val NEW_ISSUE = "https://github.com/nagarete/chronotif/issues/new/choose"
+        const val USAGE_DATA_DOC = "https://github.com/lgg/chronotif/blob/main/docs/usage-data.md"
+        const val NEW_ISSUE = "https://github.com/lgg/chronotif/issues/new/choose"
+        const val EXTRA_UPDATES = "app.chronotif.OPEN_UPDATES"
         // The Play build leaves this link and the Support sheet out (ADR 0021).
         const val KOFI = "https://ko-fi.com/nagarete"
     }
@@ -200,7 +201,10 @@ class SetupActivity : Activity() {
             insets
         }
         setContentView(root)
+        val openUpdates = intent.getBooleanExtra(EXTRA_UPDATES, false)
+        intent.removeExtra(EXTRA_UPDATES)
         current = when {
+            openUpdates -> Section.UPDATES
             missingPermission() -> Section.GENERAL
             else -> Section.entries.firstOrNull { it.name == Prefs.settingsSection } ?: Section.GENERAL
         }

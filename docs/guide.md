@@ -387,7 +387,7 @@ app/src/main/java/app/chronotif/
                         res/xml/network_security_config.xml trusts the ECB's root on older Androids
   Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
                         core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file
-  UsageData.kt          Usage data sent to PostHog, on unless turned off (the fourth network code;
+  UsageData.kt          Optional Usage data sent to PostHog, off by default in the fork (the fourth network code;
                         docs/usage-data.md lists every field, core/Usage.kt the counts)
   core/Version.kt       version comparison and checksum parsing (unit-tested)
   ui/NotifList.kt       renders sections with keyed view reuse (shared by panel and lock view)

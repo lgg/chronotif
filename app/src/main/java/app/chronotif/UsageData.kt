@@ -27,11 +27,9 @@ import java.util.concurrent.TimeUnit
  * from a notification, a contact, a calendar event or Search. `docs/usage-data.md` lists every
  * field.
  *
- * On unless turned off. Only Stable and Nightly builds carry the key; the debug build sends
- * nothing. Nothing runs on a timer: the day's counts go out on the first app start or Panel close
- * of a new day, and a crash on the next one. A batch is kept until PostHog has it, and a failed
- * send tries that same batch again. Turning it off sends one last "turned off" event, then
- * forgets the install ID and everything waiting to be sent.
+ * Off unless explicitly enabled. Debug builds have no key and send nothing. When opted in,
+ * a batch is kept until PostHog has it and failed sends retry it. Turning it off discards the
+ * install ID and pending data, without sending an opt-out event.
  */
 // Its one context is the application's, never an activity's.
 @SuppressLint("StaticFieldLeak")
@@ -47,8 +45,8 @@ object UsageData {
     private lateinit var app: Context
 
     /**
-     * Reading system services, writing counts and sending all happen here, one at a time, so a
-     * send can't overtake the "turned off" event queued after it. The thread ends when idle.
+     * Reading system services, writing counts and sending all happen here, one at a time.
+     * Each queued task checks the current consent; the thread ends when idle.
      */
     internal var worker: Executor = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
         Thread({
@@ -80,15 +78,17 @@ object UsageData {
 
     fun init(context: Context) {
         app = context.applicationContext
-        if (!built) return
-        catchCrashes()
-        if (!Prefs.usageData) {
+        if (!built || !Prefs.usageData) {
             synchronized(lock) {
+                if (!built) Prefs.usageData = false
                 Prefs.clearUsage()
                 forget()
             }
+            // Release builds may opt in later, so install the guarded crash handler.
+            if (built) catchCrashes()
             return
         }
+        catchCrashes()
         // Android's exit records and the settings a batch carries are binder calls: off the start path.
         worker.execute {
             if (!Prefs.usageData) return@execute
@@ -101,8 +101,15 @@ object UsageData {
 
     /** The setting. Off forgets the install without sending an event; on starts a new one. */
     fun set(on: Boolean) {
-        if (!built || on == Prefs.usageData) return
-        Prefs.usageData = on
+        if (!built) return
+        synchronized(lock) {
+            if (on == Prefs.usageData) return
+            Prefs.usageData = on
+            if (!on) {
+                Prefs.clearUsage()
+                forget()
+            }
+        }
         if (on) {
             worker.execute {
                 if (!Prefs.usageData) return@execute
@@ -111,24 +118,21 @@ object UsageData {
             }
             return
         }
-        // Under the lock, so a batch being built now is either kept and then forgotten here, or not kept.
-        synchronized(lock) {
-            Prefs.clearUsage()
-            forget()
-        }
         // Do not send a final opt-out event: turning data off is itself private.
     }
 
     private fun start() {
         synchronized(lock) {
+            if (!Prefs.usageData || Prefs.usageId != null) return
             Prefs.clearUsage()
             forget()
+            Prefs.usageId = UUID.randomUUID().toString()
+            Prefs.usageDay = today()
+            Prefs.usageOnPending = true
+            // Exits from before this install was counting aren't counted.
+            Prefs.usageExitsSeen = System.currentTimeMillis()
+            failedAt = 0L
         }
-        Prefs.usageId = UUID.randomUUID().toString()
-        Prefs.usageDay = today()
-        Prefs.usageOnPending = true
-        // Exits from before this install was counting aren't counted.
-        Prefs.usageExitsSeen = System.currentTimeMillis()
     }
 
     private fun forget() {
@@ -170,7 +174,7 @@ object UsageData {
 
     private fun save() {
         synchronized(lock) {
-            if (!unsaved) return
+            if (!active || !unsaved) return
             Prefs.keepUsage(counts?.let(Usage::encodeCounts), speeds?.let(Usage::encodeSpeeds))
             unsaved = false
         }
@@ -195,6 +199,7 @@ object UsageData {
         val record = listOf(System.currentTimeMillis().toString(), p["exception"], p["causes"], p["frames"])
             .joinToString(FIELD.toString())
         synchronized(lock) {
+            if (!active) return
             val kept = crashes().takeLast(MAX_CRASHES - 1) + record
             // Written now, with the counts in memory: the process is about to end.
             Prefs.keepUsageCrashes(
@@ -216,17 +221,21 @@ object UsageData {
 
     /** ANRs and native crashes, which no handler sees, from Android's record of how the app ended. */
     private fun recordExits() {
+        val install = Prefs.usageId ?: return
         val am = app.getSystemService(ActivityManager::class.java) ?: return
         val exits = runCatching { am.getHistoricalProcessExitReasons(null, 0, 16) }.getOrNull() ?: return
-        val since = Prefs.usageExitsSeen
-        var newest = since
-        for (x in exits) {
-            if (x.timestamp <= since) continue
-            newest = maxOf(newest, x.timestamp)
-            if (x.reason == ApplicationExitInfo.REASON_ANR) count(Usage.Count.ANR)
-            else if (x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) count(Usage.Count.NATIVE_CRASH)
+        synchronized(lock) {
+            if (!active || Prefs.usageId != install) return
+            val since = Prefs.usageExitsSeen
+            var newest = since
+            for (x in exits) {
+                if (x.timestamp <= since) continue
+                newest = maxOf(newest, x.timestamp)
+                if (x.reason == ApplicationExitInfo.REASON_ANR) count(Usage.Count.ANR)
+                else if (x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) count(Usage.Count.NATIVE_CRASH)
+            }
+            if (newest != since) Prefs.usageExitsSeen = newest
         }
-        if (newest != since) Prefs.usageExitsSeen = newest
     }
 
     // --- Sending ---
@@ -286,7 +295,7 @@ object UsageData {
         val device = device()
         val settings = if (newDay || on) settings() else emptyMap()
         synchronized(lock) {
-            if (Prefs.usageId != install) return null
+            if (!active || Prefs.usageId != install) return null
             val crashes = crashes()
             val events = ArrayList<Usage.Event>()
             if (on) events += Usage.event(install, "usage_data_on", now, device + settings)
