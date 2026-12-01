@@ -40,6 +40,7 @@ class UpdateJobTest {
 
     @Test
     fun theDailyCheckIsScheduledWithAutoUpdateOnOrOff() {
+        Prefs.autoUpdate = true
         Updater.sync(context)
         assertChecksOnAnyNetwork(js.getPendingJob(1))
 

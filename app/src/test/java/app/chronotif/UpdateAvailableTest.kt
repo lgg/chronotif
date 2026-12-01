@@ -19,7 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Auto-update is on unless turned off (ADR 0025), and Update available reaches every install:
+ * Auto-update is opt-in in this fork, and Update available reaches every install:
  * each day on Stable, once per build on Nightly (ADR 0027).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -42,6 +42,13 @@ class UpdateAvailableTest {
     fun autoUpdateIsOffForAnInstallThatNeverChose() {
         assertFalse(Prefs.autoUpdate)
         assertFalse(Prefs.autoUpdateNoticed)
+    }
+
+    @Test
+    fun explicitlyEnabledAutoUpdateSurvivesRestart() {
+        Prefs.autoUpdate = true
+        Prefs.init(context)
+        assertTrue(Prefs.autoUpdate)
     }
 
     @Test
@@ -75,6 +82,7 @@ class UpdateAvailableTest {
 
     @Test
     fun aNightlyThatCanInstallByItselfIsNeverHeldBack() {
+        Prefs.autoUpdate = true
         Prefs.nightlyUpdates = true
         Updater.offer(context, "9.0.1-nightly.1", confirm)
         shadowOf(context.packageManager).setCanRequestPackageInstalls(true)

@@ -4,8 +4,9 @@ The application source, Android accessibility/status-bar swipe implementation,
 tests and official GitHub Actions workflow follow
 [nagarete/chronotif](https://github.com/nagarete/chronotif).
 
-The fork retains exactly one additional build workflow:
-`.github/workflows/fork-windows-test.yml`.
+The fork retains two additional build workflows:
+`.github/workflows/fork-windows-test.yml` and `.github/workflows/fork-chronotif-test.yml`.
+The latter builds `app.chronotif.dev`, defaults to `main`, and verifies upgrade compatibility with Chronotif Test / 16 before publishing a prerelease.
 
 - It builds reviewed commits on the existing self-hosted Windows x64 runner.
 - On updates to `main`, it runs unit tests, lint and assembles the **upstream**
