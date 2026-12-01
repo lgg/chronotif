@@ -127,8 +127,7 @@ class UsageDataTest {
 
         answer = 200
         UsageData.set(false)
-        assertEquals(3, sent.size)
-        assertTrue(sent[2].contains("\"usage_data_off\""))
+        assertEquals(2, sent.size)
         assertNull(Prefs.usageBatch)
         assertNull(Prefs.usageCounts)
 
@@ -136,7 +135,7 @@ class UsageDataTest {
         UsageData.sendIfDue()
         UsageData.count(Usage.Count.PANEL_OPENED)
         UsageData.flush()
-        assertEquals(3, sent.size)
+        assertEquals(2, sent.size)
         assertNull(Prefs.usageCounts)
     }
 

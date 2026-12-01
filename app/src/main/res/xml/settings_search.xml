@@ -134,16 +134,18 @@
     </section>
 
     <section name="UPDATES">
-        <setting title="@string/update_channel_label" summary="@string/update_channel_desc" keywords="@string/settings_keywords_update_channel_label" />
-        <setting title="@string/update_auto" summary="@string/update_auto_desc" keywords="@string/settings_keywords_update_auto" />
-        <setting title="@string/perm_install" summary="@string/perm_install_desc" />
-        <setting title="@string/perm_update_notifications" summary="@string/perm_update_notifications_desc" />
+        <setting when="test_update" title="@string/update_test_releases" summary="@string/update_test_releases_desc" />
+        <setting when="in_app_update" title="@string/update_channel_label" summary="@string/update_channel_desc" keywords="@string/settings_keywords_update_channel_label" />
+        <setting when="in_app_update" title="@string/update_auto" summary="@string/update_auto_desc" keywords="@string/settings_keywords_update_auto" />
+        <setting when="in_app_update" title="@string/perm_install" summary="@string/perm_install_desc" />
+        <setting when="in_app_update" title="@string/perm_update_notifications" summary="@string/perm_update_notifications_desc" />
     </section>
 
     <section name="ABOUT">
         <group heading="@string/setup_privacy">
-            <setting title="@string/usage_data" summary="@string/usage_data_desc" />
-            <setting title="@string/usage_data_whats_sent" summary="@string/usage_data_whats_sent_desc" />
+            <setting when="usage_unbuilt" title="@string/usage_unavailable" summary="@string/usage_unavailable_desc" />
+            <setting when="usage_built" title="@string/usage_data" summary="@string/usage_data_desc" />
+            <setting when="usage_built" title="@string/usage_data_whats_sent" summary="@string/usage_data_whats_sent_desc" />
         </group>
     </section>
 

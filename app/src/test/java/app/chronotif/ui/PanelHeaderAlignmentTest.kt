@@ -109,4 +109,18 @@ class PanelHeaderAlignmentTest {
             }
         }
     }
+
+    @Test fun oversizedClockFitsAndRestoresPreferredSize() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val clock = android.widget.TextView(ctx).apply { text = "23:59"; textSize = 112f; maxLines = 1 }
+        val date = android.widget.TextView(ctx).apply { text = "Wednesday, December 2"; textSize = 15f }
+        val size = clock.textSize
+        val row = ClockDateRow(ctx, clock, date, true, Prefs.DATE_ALIGN_BOTTOM)
+        val unspecified = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
+        row.measure(android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY), unspecified)
+        org.junit.Assert.assertTrue(clock.textSize < size)
+        org.junit.Assert.assertTrue(clock.measuredWidth <= 100)
+        row.measure(android.view.View.MeasureSpec.makeMeasureSpec(2000, android.view.View.MeasureSpec.EXACTLY), unspecified)
+        assertEquals(size, clock.textSize, 0.1f)
+    }
 }

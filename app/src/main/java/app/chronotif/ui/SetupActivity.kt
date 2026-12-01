@@ -618,7 +618,7 @@ class SetupActivity : Activity() {
      * for when Android still asks. Gone once answered.
      */
     private fun autoUpdateNotice() {
-        if (!Prefs.autoUpdate || Prefs.autoUpdateNoticed) return
+        if (!Updater.supportsInAppUpdate(packageName) || !Prefs.autoUpdate || Prefs.autoUpdateNoticed) return
         group {
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -644,7 +644,7 @@ class SetupActivity : Activity() {
 
     /** Says once that Usage data is on (ADR 0016), with the switch a tap away. Gone once answered. */
     private fun usageNotice() {
-        if (!Prefs.usageData || Prefs.usageNoticed) return
+        if (!UsageData.built || !Prefs.usageData || Prefs.usageNoticed) return
         group {
             // One row: the link to what's sent on the left, the answer on the right.
             val content = LinearLayout(this).apply {
@@ -1077,6 +1077,14 @@ class SetupActivity : Activity() {
     }
 
     private fun updates() {
+        if (!Updater.supportsInAppUpdate(packageName)) {
+            group {
+                item(R.string.update_test_releases, getString(R.string.update_test_releases_desc)) {
+                    open(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_URL)))
+                }
+            }
+            return
+        }
         group {
             segmented(R.string.update_channel_label, listOf(getString(R.string.update_stable), getString(R.string.update_nightly)),
                 if (Prefs.nightlyUpdates) 1 else 0, note = getString(R.string.update_channel_desc)) {
@@ -1122,11 +1130,15 @@ class SetupActivity : Activity() {
     private fun about() {
         group(R.string.setup_privacy) {
             item(null, getString(R.string.privacy_body))
-            toggle(R.string.usage_data, R.string.usage_data_desc, { Prefs.usageData }) {
-                UsageData.set(it)
-                Prefs.usageNoticed = true
+            if (UsageData.built) {
+                toggle(R.string.usage_data, R.string.usage_data_desc, { Prefs.usageData }) {
+                    UsageData.set(it)
+                    Prefs.usageNoticed = true
+                }
+                item(R.string.usage_data_whats_sent, getString(R.string.usage_data_whats_sent_desc)) { openWhatsSent() }
+            } else {
+                item(R.string.usage_unavailable, getString(R.string.usage_unavailable_desc))
             }
-            item(R.string.usage_data_whats_sent, getString(R.string.usage_data_whats_sent_desc)) { openWhatsSent() }
         }
         footnote(getString(R.string.version, BuildConfig.VERSION_NAME))
     }
@@ -1495,8 +1507,12 @@ class SetupActivity : Activity() {
         fun shown() = when (p.getAttributeValue(null, "when")) {
             null -> true
             "xiaomi" -> isXiaomi
-            "usage_notice" -> Prefs.usageData && !Prefs.usageNoticed
-            "auto_update_notice" -> Prefs.autoUpdate && !Prefs.autoUpdateNoticed
+            "usage_notice" -> UsageData.built && Prefs.usageData && !Prefs.usageNoticed
+            "auto_update_notice" -> Updater.supportsInAppUpdate(packageName) && Prefs.autoUpdate && !Prefs.autoUpdateNoticed
+            "in_app_update" -> Updater.supportsInAppUpdate(packageName)
+            "test_update" -> !Updater.supportsInAppUpdate(packageName)
+            "usage_built" -> UsageData.built
+            "usage_unbuilt" -> !UsageData.built
             "haptics_off" -> !app.chronotif.Haptics.on(this)
             "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
             else -> error("Unknown when in settings_search.xml")

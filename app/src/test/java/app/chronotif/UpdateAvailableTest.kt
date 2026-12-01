@@ -108,4 +108,12 @@ class UpdateAvailableTest {
         Prefs.updateAvailable = "0.0.1"
         assertNull(Updater.available)
     }
+
+    @Test fun optOutCanAdvertiseWithoutInstallerIntent() {
+        Prefs.autoUpdate = false
+        Prefs.nightlyUpdates = false
+        Updater.offerAvailable(context, "9.0.0")
+        assertEquals("9.0.0", Updater.available)
+        assertEquals(1, shadowOf(nm).allNotifications.size)
+    }
 }

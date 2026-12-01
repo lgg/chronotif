@@ -9,8 +9,8 @@ The fork retains two additional build workflows:
 The latter builds `app.chronotif.dev`, defaults to `main`, and verifies upgrade compatibility with Chronotif Test / 16 before publishing a prerelease.
 
 - It builds reviewed commits on the existing self-hosted Windows x64 runner.
-- On updates to `main`, it runs unit tests, lint and assembles the **upstream**
-  debug application. The same workflow may be dispatched manually by `lgg`
+- On manual dispatch, it runs unit tests, lint and assembles the **upstream**
+  debug application. The workflow is dispatched manually by `lgg`
   for trusted fork refs only.
 - The installable test APK is an Actions artifact. The official upstream debug
   build uses `app.chronotif.debug` and can coexist with a stable installation.

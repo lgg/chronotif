@@ -194,6 +194,7 @@ internal class ClockDateRow(
     private val gapUnder = dp(2)
     private var clockY = 0
     private var dateY = 0
+    private val preferredClockPx = clock.textSize
 
     init {
         addView(clock)
@@ -205,6 +206,18 @@ internal class ClockDateRow(
         else MeasureSpec.getSize(widthSpec)
         val atMost = MeasureSpec.makeMeasureSpec(min(avail, 1 shl 24), MeasureSpec.AT_MOST)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        // Keep the chosen size where it fits, but don't clip the last digit
+        // when a large font meets a narrow screen or the settings gear.
+        val text = clock.text?.toString().orEmpty()
+        if (text.isNotEmpty() && avail != Int.MAX_VALUE && avail > 0) {
+            val paint = android.text.TextPaint(clock.paint).apply { textSize = preferredClockPx }
+            val desired = paint.measureText(text)
+            val usable = (avail - clock.compoundPaddingLeft - clock.compoundPaddingRight).coerceAtLeast(1)
+            val fit = if (desired > usable) preferredClockPx * usable / desired else preferredClockPx
+            if (kotlin.math.abs(clock.textSize - fit) > 0.1f) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit)
+        } else if (kotlin.math.abs(clock.textSize - preferredClockPx) > 0.1f) {
+            clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, preferredClockPx)
+        }
         clock.measure(atMost, unspecified)
         date.measure(unspecified, unspecified)
         // Allow a multiline date beside larger clocks, while falling back below

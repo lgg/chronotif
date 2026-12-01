@@ -3,8 +3,7 @@ name: Fork-only Windows Android CI
 # Run trusted main commits on the existing self-hosted Windows runner.
 # Never build unreviewed PR code on a personal machine.
 on:
-  push:
-    branches: [main]
+  # Fork: manual only; a push must not queue work on an offline personal runner.
   workflow_dispatch:
     inputs:
       source_ref:
@@ -20,7 +19,7 @@ jobs:
   build-debug:
     if: >-
       github.repository == 'lgg/chronotif' &&
-      (github.event_name == 'push' || github.actor == 'lgg')
+      github.actor == 'lgg'
     runs-on: [self-hosted, Windows, X64]
     defaults:
       run:

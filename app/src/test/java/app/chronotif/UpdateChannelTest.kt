@@ -45,7 +45,7 @@ class UpdateChannelTest {
     @Test
     fun downloadUrlsFollowTheTag() {
         val selected = Updater.selectRelease(listOf("nightly-0.2.5-172"), nightly = true)!!
-        val apk = "https://github.com/nagarete/chronotif/releases/download/nightly-0.2.5-172/chronotif-nightly-0.2.5-172.apk"
+        val apk = "https://github.com/lgg/chronotif/releases/download/nightly-0.2.5-172/chronotif-nightly-0.2.5-172.apk"
         assertEquals(apk, selected.apkUrl)
         assertEquals("$apk.sha256", selected.sumUrl)
         assertNull(Updater.selectRelease(listOf("nightly-broken", "v0.2.3-rc1"), nightly = true))
@@ -55,16 +55,21 @@ class UpdateChannelTest {
     fun feedTagsComeFromEntryLinksNotReleaseNotes() {
         val atom = """
             <feed>
-              <link type="text/html" rel="alternate" href="https://github.com/nagarete/chronotif/releases"/>
+              <link type="text/html" rel="alternate" href="https://github.com/lgg/chronotif/releases"/>
               <entry>
-                <link rel="alternate" type="text/html" href="https://github.com/nagarete/chronotif/releases/tag/nightly-0.2.5-172"/>
-                <content type="html">&lt;a href=&quot;https://github.com/nagarete/chronotif/releases/tag/v9.9.9&quot;&gt;</content>
+                <link rel="alternate" type="text/html" href="https://github.com/lgg/chronotif/releases/tag/nightly-0.2.5-172"/>
+                <content type="html">&lt;a href=&quot;https://github.com/lgg/chronotif/releases/tag/v9.9.9&quot;&gt;</content>
               </entry>
               <entry>
-                <link rel="alternate" type="text/html" href="https://github.com/nagarete/chronotif/releases/tag/v0.2.4"/>
+                <link rel="alternate" type="text/html" href="https://github.com/lgg/chronotif/releases/tag/v0.2.4"/>
               </entry>
             </feed>
         """.trimIndent()
         assertEquals(listOf("nightly-0.2.5-172", "v0.2.4"), Updater.feedTags(atom))
+    }
+    @Test fun onlyReleasePackageSupportsInAppUpdates() {
+        assertTrue(Updater.supportsInAppUpdate("app.chronotif"))
+        assertFalse(Updater.supportsInAppUpdate("app.chronotif.dev"))
+        assertFalse(Updater.supportsInAppUpdate("app.chronotif.debug"))
     }
 }

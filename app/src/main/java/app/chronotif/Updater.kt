@@ -49,7 +49,11 @@ import kotlin.concurrent.thread
  * Android itself refuses an APK not signed with the same key as the installed app.
  */
 object Updater {
-    private const val REPO = "https://github.com/nagarete/chronotif"
+    private const val REPO = "https://github.com/lgg/chronotif"
+    const val RELEASES_URL = "$REPO/releases"
+
+    /** Test APKs use a different package and signing key, and have their own release tags. */
+    fun supportsInAppUpdate(packageName: String) = packageName == "app.chronotif"
     private const val MAX_APK_BYTES = 50L shl 20
     private const val JOB_ID = 1
     /** The one-off install that waits for the battery after a daily check found it low. */
@@ -153,10 +157,21 @@ object Updater {
 
     /**
      * Keeps the daily check scheduled, whether or not Auto-update is on: with it off, the check
-     * still downloads the update and asks. Cheap; called on every app start.
+     * only offers the available version. Test builds never schedule an in-app update.
      */
-    fun sync(context: Context) {
+    fun sync(context: Context, supported: Boolean = supportsInAppUpdate(context.packageName)) {
         val js = context.getSystemService(JobScheduler::class.java)
+        if (!supported) {
+            js.cancel(JOB_ID)
+            js.cancel(INSTALL_JOB_ID)
+            stopDaily()
+            clearNotification(context)
+            return
+        }
+        if (!Prefs.autoUpdate) {
+            js.cancel(INSTALL_JOB_ID)
+            stopDaily()
+        }
         // Older versions kept the install waiting for Wi-Fi; it now runs on any network.
         @Suppress("DEPRECATION")
         if (js.getPendingJob(INSTALL_JOB_ID)?.networkType == JobInfo.NETWORK_TYPE_UNMETERED) js.cancel(INSTALL_JOB_ID)
@@ -217,6 +232,7 @@ object Updater {
      */
     fun run(context: Context, manual: Boolean, batteryJob: Boolean = false, done: () -> Unit = {}): Boolean {
         val app = context.applicationContext
+        if (!supportsInAppUpdate(app.packageName)) return false
         if (!running.compareAndSet(false, true)) return false
         val c = Check(manual)
         check = c
@@ -249,6 +265,11 @@ object Updater {
                         outcome(Outcome.AVAILABLE, manual = manual)
                         status(R.string.update_available_status, r.version)
                     }
+                    !manual && !Prefs.autoUpdate -> {
+                        offerAvailable(app, r.version)
+                        outcome(Outcome.AVAILABLE, manual = manual)
+                        status(R.string.update_available_status, r.version)
+                    }
                     // The battery job's constraint was checked by JobScheduler; asking again could
                     // disagree and reschedule it forever.
                     !manual && !batteryJob && !needsTap(app) && !batteryOk(app) -> {
@@ -259,6 +280,14 @@ object Updater {
                     else -> {
                         status(R.string.update_downloading, r.version)
                         val apk = download(app, r, c)
+                        c.goOn()
+                        if (!manual && !Prefs.autoUpdate) {
+                            apk.delete()
+                            offerAvailable(app, r.version)
+                            outcome(Outcome.AVAILABLE, manual = manual)
+                            status(R.string.update_available_status, r.version)
+                            return@thread
+                        }
                         status(R.string.update_installing, r.version)
                         // Kept before the commit: the installer's answer can arrive before commit returns.
                         outcome(Outcome.INSTALLING, manual = manual)
@@ -323,6 +352,8 @@ object Updater {
         c.instanceFollowRedirects = false
         try {
             val code = c.responseCode
+            // A fork can have only test prereleases, without a Stable release yet.
+            if (code == 404 || code == 200) return null
             if (code !in 300..399) throw failure(code)
             return c.getHeaderField("Location")?.substringAfter("/releases/tag/", "")?.ifBlank { null }
         } finally {
@@ -479,6 +510,15 @@ object Updater {
         )
     }
 
+    /** Advertise an update without downloading an APK or creating an install session. */
+    internal fun offerAvailable(context: Context, version: String) {
+        Prefs.updateAvailable = version
+        if (!canNotify(context)) return
+        Prefs.updateOffered = version
+        notify(context, context.getString(R.string.update_available_title, version),
+            context.getString(R.string.update_available_manual_body), null)
+    }
+
     /** The version Update available offers, while it's newer than this one. */
     val available: String?
         get() = Prefs.updateAvailable?.takeIf { Version.isNewer(it, BuildConfig.VERSION_NAME) }
@@ -534,7 +574,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 Updater.outcome(Updater.Outcome.INSTALLED)
             }
             Updater.sync(context)
-            if (Prefs.autoUpdate) {
+            if (Prefs.autoUpdate && Updater.supportsInAppUpdate(context.packageName)) {
                 Updater.notify(
                     context, context.getString(R.string.update_done_title, BuildConfig.VERSION_NAME),
                     context.getString(R.string.update_done_body), null,

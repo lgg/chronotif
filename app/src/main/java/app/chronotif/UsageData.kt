@@ -82,6 +82,13 @@ object UsageData {
         app = context.applicationContext
         if (!built) return
         catchCrashes()
+        if (!Prefs.usageData) {
+            synchronized(lock) {
+                Prefs.clearUsage()
+                forget()
+            }
+            return
+        }
         // Android's exit records and the settings a batch carries are binder calls: off the start path.
         worker.execute {
             if (!Prefs.usageData) return@execute
@@ -92,30 +99,24 @@ object UsageData {
         }
     }
 
-    /** The setting. Off sends one last event, then forgets the install; on starts a new one. */
+    /** The setting. Off forgets the install without sending an event; on starts a new one. */
     fun set(on: Boolean) {
-        if (on == Prefs.usageData) return
+        if (!built || on == Prefs.usageData) return
         Prefs.usageData = on
-        if (!built) return
         if (on) {
             worker.execute {
+                if (!Prefs.usageData) return@execute
                 if (Prefs.usageId == null) start()
                 sendDue()
             }
             return
         }
-        val install = Prefs.usageId
         // Under the lock, so a batch being built now is either kept and then forgotten here, or not kept.
         synchronized(lock) {
             Prefs.clearUsage()
             forget()
         }
-        if (install == null) return
-        val event = Usage.event(install, "usage_data_off", System.currentTimeMillis(), basics())
-        worker.execute {
-            runCatching { transport(Usage.batch(key, install, listOf(event))) }
-                .onFailure { Log.w(TAG, "Couldn't send usage data", it) }
-        }
+        // Do not send a final opt-out event: turning data off is itself private.
     }
 
     private fun start() {
@@ -139,6 +140,7 @@ object UsageData {
     fun count(c: Usage.Count) {
         if (!active) return
         synchronized(lock) {
+            if (!active) return
             val all = keptCounts()
             all[c.key] = (all[c.key] ?: 0) + 1
             unsaved = true
@@ -149,6 +151,7 @@ object UsageData {
     fun panelSpeed(ms: Long, cards: Int, kept: Boolean, pulled: Boolean) {
         if (!active || ms < 0) return
         synchronized(lock) {
+            if (!active) return
             val all = keptSpeeds()
             if (all.size >= Usage.MAX_SPEEDS) return
             all += Usage.Speed(System.currentTimeMillis(), ms, Usage.cardBucket(cards), kept, pulled)
@@ -248,7 +251,7 @@ object UsageData {
         if (now - failedAt < RETRY_MS) return
         val body = Prefs.usageBatch ?: build(install) ?: return
         // Turned off while this was being built: nothing more goes out for this install.
-        if (Prefs.usageId != install) return
+        if (!Prefs.usageData || Prefs.usageId != install) return
         val code = runCatching { transport(body) }.onFailure { Log.w(TAG, "Couldn't send usage data", it) }.getOrDefault(0)
         when {
             code in 200..299 -> {

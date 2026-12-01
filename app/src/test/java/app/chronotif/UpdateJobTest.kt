@@ -41,12 +41,12 @@ class UpdateJobTest {
     @Test
     fun theDailyCheckIsScheduledWithAutoUpdateOnOrOff() {
         Prefs.autoUpdate = true
-        Updater.sync(context)
+        Updater.sync(context, supported = true)
         assertChecksOnAnyNetwork(js.getPendingJob(1))
 
         Prefs.autoUpdate = false
         js.cancelAll()
-        Updater.sync(context)
+        Updater.sync(context, supported = true)
         assertChecksOnAnyNetwork(js.getPendingJob(1))
     }
 
@@ -59,7 +59,7 @@ class UpdateJobTest {
                 .setRequiresBatteryNotLow(true)
                 .build(),
         )
-        Updater.sync(context)
+        Updater.sync(context, supported = true)
         assertChecksOnAnyNetwork(js.getPendingJob(1))
     }
 
@@ -70,19 +70,38 @@ class UpdateJobTest {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                 .build(),
         )
-        Updater.sync(context)
+        Updater.sync(context, supported = true)
         assertEquals(null, js.getPendingJob(2))
     }
 
     @Test
     fun anInstallWaitingForTheBatteryIsKept() {
+        Prefs.autoUpdate = true
         js.schedule(
             JobInfo.Builder(2, ComponentName(context, UpdateJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setRequiresBatteryNotLow(true)
                 .build(),
         )
-        Updater.sync(context)
+        Updater.sync(context, supported = true)
         assertNotNull(js.getPendingJob(2))
+    }
+
+    @Test fun optOutCancelsPendingInstall() {
+        Prefs.autoUpdate = false
+        js.schedule(JobInfo.Builder(2, ComponentName(context, UpdateJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+        Updater.sync(context, supported = true)
+        assertEquals(null, js.getPendingJob(2))
+        assertChecksOnAnyNetwork(js.getPendingJob(1))
+    }
+
+    @Test fun testPackageCancelsBothJobs() {
+        Updater.sync(context, supported = true)
+        js.schedule(JobInfo.Builder(2, ComponentName(context, UpdateJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+        Updater.sync(context, supported = false)
+        assertEquals(null, js.getPendingJob(1))
+        assertEquals(null, js.getPendingJob(2))
     }
 }

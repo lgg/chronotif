@@ -17,8 +17,7 @@ on:
       - "!website/**"
       - "website/src/releases.json"
       - "!.github/workflows/website.yml"
-  schedule:
-    - cron: "0 18 * * *" # 01:00 Asia/Jakarta
+  # Fork: no scheduled release publishing. Tags explicitly select a release.
   workflow_dispatch:
 
 permissions:
@@ -62,7 +61,7 @@ jobs:
             [[ "$tag" == "$prefix"* ]] || { echo "::error::nightly tag does not match versionName $version"; exit 1; }
             nightly="${tag#"$prefix"}"
             publish=true
-          elif [[ "$EVENT" == schedule || "$EVENT" == workflow_dispatch ]]; then
+          elif [[ "$EVENT" == schedule ]]; then
             nightly="$GITHUB_RUN_NUMBER"
             tag="nightly-$version-$nightly"
             publish=true
