@@ -8,6 +8,30 @@ Chronotif separates notifications that arrived since the last check from those a
 Chronotif's notification screen, opened on demand on top of whatever is in use. Wherever Android allows, what's underneath keeps running, as it does under the system shade.
 _Avoid_: Shade (the system's), drawer
 
+**Animation speed**:
+How long Chronotif's own animations take: Quick, Normal or Relaxed. It stretches motion that plays on its own, such as the Panel sliding in, never motion that follows a finger. Android's animation scale applies on top.
+_Avoid_: Animation scale (Android's), transition speed
+
+**Appearance**:
+How the Panel, Search and the lock-screen view's cards look and what they sit on, as the user set it under *Settings → Appearance*: a Style, the Backdrop, card opacity, the Accent colour and the card colour. It never changes what shows, where, or in what order.
+_Avoid_: Theme (Settings' light or dark), skin, customisation
+
+**Style**:
+One of the starting points for Appearance, each setting the Backdrop and card opacity at once: Classic (Chronotif's own look), Frosted, Solid, Clear, Soft, Deep, Smoked and Bright. Moving a slider afterwards makes it Custom. A Style never changes colours.
+_Avoid_: Preset, theme, Look (the edge handle's group)
+
+**Backdrop**:
+What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
+_Avoid_: Scrim, background
+
+**Frosted**:
+The Style where cards are see-through over a strong Backdrop blur, so what's behind shows through them softened. Without a blur, the cards are see-through over the dim alone.
+_Avoid_: Glass, acrylic, transparent mode
+
+**Accent colour**:
+The one colour Chronotif's own highlights take in the Panel, Search and the lock-screen view: counts, Send, links, progress, and the edge handle's New tint when that is left at the accent colour. The wallpaper's colour unless the user picks one of the fixed colours or makes their own with the colour picker.
+_Avoid_: Theme colour, primary colour
+
 **New**:
 Notifications that brought new activity since the user's last meaningful check. For a conversation, only its messages that arrived since that check are New. A conversation whose New messages were all swiped away isn't New, even if checked messages remain.
 
@@ -18,7 +42,7 @@ Still-active notifications the user has already checked, receded but still newes
 A conversation shown as one card per message, collapsed to its latest message with a count until opened.
 
 **App stack**:
-One app's cards that sit next to each other in Earlier and arrived within 30 minutes of the newest of them, collapsed to that newest card until opened. Opening it shows its cards in the same place, so it never puts an old card above a newer one from another app. A Conversation stack with several messages never joins one.
+One app's cards that sit next to each other in Earlier or Priority and arrived within 30 minutes of the newest of them, collapsed to that newest card until opened. Opening it shows its cards in the same place, so it never puts an old card above a newer one from another app. A Conversation stack with several messages never joins one.
 _Avoid_: Group, per-app stack (the old design that gathered all of an app's cards)
 
 **Conversation history**:
@@ -60,7 +84,7 @@ Chronotif's standing surfaces (the edge handle, the status-bar swipe and the loc
 _Avoid_: Disabled, Paused
 
 **Pile**:
-How the lock-screen view holds New at rest: below the clock, the newest card whole with the next ones as slivers behind it, still newest first. Unfolding it lays the same cards out in the same order. Its card can be opened on its own, as it would be in the list, while the rest stays folded. It is a resting state of the view, not a grouping.
+How the lock-screen view holds Priority and New at rest: below the clock, the top card whole with the next ones as slivers behind it, Priority first, each newest first. Unfolding it lays the same cards out in the same order. Its card can be opened on its own, as it would be in the list, while the rest stays folded. It is a resting state of the view, not a grouping.
 _Avoid_: Stack (Conversation and App stacks), Peek, compact view
 
 **Media player**:
@@ -71,12 +95,44 @@ _Avoid_: Now playing card
 Notifications for work that continues in the background (always-running services, connected devices, step counters, downloads, navigation, timers). They sit collapsed below Earlier and never count as New. Ongoing calls are not Running; they stay at the top with Media players.
 _Avoid_: Ongoing, Background
 
+**App level**:
+What the user made an app, or one of its channels: Priority, Normal, Quiet or Excluded. Every app is Normal until picked, and a channel follows its app until given its own.
+_Avoid_: Tier, app priority (the old Settings name), importance (Android's channel setting)
+
+**Priority app**:
+An app the user has picked so its notifications aren't lost among other apps'. Its cards sit in Priority instead of New.
+_Avoid_: Important (Android's channel importance), Favourite
+
+**Priority**:
+The section above New holding Priority apps' cards and Pinned cards, newest first, with App stacks as in Earlier. A check doesn't move a card out of it; a Priority app's card leaves once it is opened, cleared, or older than the Priority time limit.
+_Avoid_: Top
+
+**Pinned card**:
+One notification the user has pinned so it stays in Priority, whatever its app's level, for the length picked when pinning, at most until the user unpins it. A pinned conversation keeps all its messages, new ones included, in Priority.
+_Avoid_: Priority card (any card in Priority), favourite, starred
+
+**Priority time limit**:
+How long a Priority app's card may stay in Priority unopened, counted from its arrival: 4 hours, 24 hours, 3 days or Never. It doesn't apply to Pinned cards.
+_Avoid_: Expiry, timeout
+
+**Quiet app**:
+An app the user has picked so its notifications never count as New. Its cards go straight to Earlier at their own time. Chronotif can't silence it; its sound stays Android's.
+_Avoid_: Muted (suggests no sound), Blocked, Hidden
+
+**Excluded app**:
+An app the user has left out of Chronotif: its notifications, calls and Media players included, never show in the Panel or the lock-screen view. Android still shows, sounds and wakes for it as usual.
+_Avoid_: Hidden (a message swiped away is hidden), Blocked, Off (sounds like Android's setting), Muted
+
 **Status-bar swipe**:
 Opening the panel by swiping down on, or tapping, the notification side of the status bar, in place of the system shade.
 _Avoid_: Top swipe, top-edge gesture
 
+**Open panel**:
+The entry gesture apps and launchers bind to: a shortcut on a long press of the app icon, listed to other apps' shortcut pickers as *Chronotif panel*, and an exported activity behind it. It opens the Panel, or closes it if open (ADR 0028).
+_Avoid_: panel shortcut, trampoline
+
 **Edge handle**:
-A small handle on the side of the screen, in a shape and style the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
+A small handle on the side of the screen, in a shape, style and opacity the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
 _Avoid_: Edge bar, sidebar, handle strip
 
 **Handle gesture**:

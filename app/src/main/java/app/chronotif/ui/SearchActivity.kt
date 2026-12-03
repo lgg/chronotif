@@ -8,10 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ShortcutManager
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import android.widget.FrameLayout
 
 /**
@@ -49,11 +47,8 @@ class SearchActivity : Activity(), NotifList.Host {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         Ui.edgeToEdge(window)
-        if (Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.apply { blurBehindRadius = dp(48) }
-        }
-        getSystemService(ShortcutManager::class.java)?.reportShortcutUsed("search")
+        Backdrop.blurBehind(window)
+        app.chronotif.AppShortcuts.reportUsed(this, app.chronotif.AppShortcuts.SEARCH)
         val root = FrameLayout(this)
         setContentView(root)
         val query = intent.getStringExtra(EXTRA_QUERY).orEmpty()

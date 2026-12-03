@@ -15,11 +15,12 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        SeenChannels.init(this)
         DemoMode.init(this)
         UsageData.init(this)
         Updater.sync(this)
         Dictionary.sync(this)
-        SearchShortcut.publish(this)
+        AppShortcuts.publish(this)
         Apps.watchPackages(this)
         config = Configuration(resources.configuration)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

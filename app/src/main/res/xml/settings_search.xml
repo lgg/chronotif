@@ -53,6 +53,21 @@
             <setting title="@string/header_settings" />
         </group>
         <setting title="@string/swipe_to_clear" summary="@string/swipe_to_clear_desc" keywords="@string/settings_keywords_swipe_to_clear" />
+        <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
+        <setting title="@string/app_levels" summary="@string/app_levels_desc" keywords="@string/settings_keywords_app_levels" />
+    </section>
+
+    <section name="APPEARANCE" keywords="@string/settings_keywords_appearance">
+        <setting title="@string/appearance_style" summary="@string/appearance_style_desc" keywords="@string/settings_keywords_appearance" />
+        <group heading="@string/appearance_backdrop">
+            <setting title="@string/appearance_blur" />
+            <setting title="@string/appearance_dim" />
+        </group>
+        <group heading="@string/appearance_cards">
+            <setting title="@string/appearance_opacity" />
+            <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
+            <setting title="@string/appearance_accent" />
+        </group>
     </section>
 
     <section name="HANDLE">
@@ -69,6 +84,7 @@
             <setting title="@string/handle_side" />
             <setting title="@string/handle_shape" />
             <setting title="@string/handle_fill" summary="@string/fill_count_desc" keywords="@string/settings_keywords_handle_fill" />
+            <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
         </group>
         <group heading="@string/handle_colours">
             <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />

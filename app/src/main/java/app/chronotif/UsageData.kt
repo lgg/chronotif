@@ -11,7 +11,9 @@ import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import app.chronotif.core.HandleGesture
+import app.chronotif.core.Level
 import app.chronotif.core.Usage
+import app.chronotif.ui.Backdrop
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
@@ -385,6 +387,12 @@ object UsageData {
     private fun settings(): Map<String, Any?> = mapOf(
         "set_enabled" to Prefs.enabled,
         "set_swipe_to_clear" to Prefs.swipeToClear,
+        // How many, never which (ADR 0016).
+        "set_priority_apps" to Prefs.appLevels.values.count { it.level == Level.PRIORITY },
+        "set_quiet_apps" to Prefs.appLevels.values.count { it.level == Level.QUIET },
+        "set_excluded_apps" to Prefs.appLevels.values.count { it.level == Level.EXCLUDED },
+        "set_channel_levels" to Prefs.channelLevels.values.count { it.level != null },
+        "set_priority_limit" to Prefs.priorityLimitHours,
         "set_status_swipe" to Prefs.statusSwipeEnabled,
         "set_handle" to Prefs.handleEnabled,
         "set_handle_right" to Prefs.handleRight,
@@ -392,6 +400,7 @@ object UsageData {
         "set_handle_colour" to Prefs.handleColour,
         "set_handle_new_colour" to Prefs.handleNewColour,
         "set_handle_look" to Prefs.handleLook,
+        "set_handle_opacity" to Prefs.handleOpacity,
         "set_handle_hide_landscape" to Prefs.handleHideLandscape,
         // What each edge-handle gesture does, as an action key; never which app.
         *HandleGesture.entries.map { "set_handle_${it.key}" to Prefs.handleAction(it).key }.toTypedArray(),
@@ -427,6 +436,15 @@ object UsageData {
         "update_outcome_code" to Prefs.updateOutcomeCode.takeIf { it != 0 },
         "update_outcome_manual" to Prefs.updateOutcome?.let { Prefs.updateOutcomeManual },
         "set_settings_theme" to Prefs.settingsTheme,
+        "set_animation_speed" to Prefs.animationSpeed,
+        "set_appearance_style" to (Prefs.style?.key ?: "custom"),
+        "set_blur" to Prefs.blur,
+        "set_dim_blurred" to Prefs.dimBlurred,
+        "set_dim_plain" to Prefs.dimPlain,
+        "set_card_opacity" to Prefs.cardOpacity,
+        "set_card_colour" to Prefs.cardColour.key,
+        "set_accent" to Prefs.accent.key,
+        "blur_offered" to Backdrop.offered(app),
         "tutorial_parts_done" to Prefs.tutorialDone.size,
         "perm_listener" to ListenerService.isEnabled(app),
         "perm_overlay" to Settings.canDrawOverlays(app),

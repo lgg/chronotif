@@ -10,11 +10,11 @@ The first reported failure was approximately ten seconds of Chronotif followed b
 
 ## The lock-screen view at rest
 
-The lock-screen view wakes with the clock big and New resting at the bottom as a Pile (ADR 0011): the newest card or Conversation stack whole, one or two slivers behind it, and "N more" under it when New holds more than one. Earlier isn't shown. With nothing New, it rests as the clock and an "N earlier" line. A Media player or ongoing call sits whole under the clock, above the Pile.
+The lock-screen view wakes with the clock big and New resting at the bottom as a Pile (ADR 0011): the newest card or Conversation stack whole, one or two slivers behind it, and "N more" under it when New holds more than one. Priority, when there is any, comes first in the Pile (see App levels and pinned cards). Earlier isn't shown. With nothing in Priority or New, it rests as the clock and an "N earlier" line. A Media player or ongoing call sits whole under the clock, above the Pile.
 
 With a Media player whose track has artwork, and no call going, the artwork rests large under the clock, the player under it, and the Pile under the player (ADR 0012). The artwork takes the room the Pile leaves, up to the screen's width; when too little is left, the player shows as usual. Behind everything, a blurred copy of the artwork replaces the wallpaper for as long as the player shows, also once the list is open. Scrolling up shrinks the artwork into the player's thumbnail as the list moves, while the Pile unfolds as usual. Back, or the next wake, brings it back. Only the newest player gets this; others sit under it as usual. When content is hidden on the lock screen, no artwork shows.
 
-The Pile is the list itself, scrolled to its top. Scrolling up anywhere unfolds it under the finger: the cards folded under the top one slide out from behind it, New then Earlier, the same cards in the same order, and the slivers and count fade. The clock stays where it is until the list reaches it, then the list pushes it up and it fades, so the list takes its place. Tapping the Pile's count unfolds it and scrolls New to the top. Tapping the Pile's card opens just that card, in place, while the view stays at rest (ADR 0018): a Conversation stack opens into its messages with the newest one expanded and its buttons showing, and a card expands. The rest of New and Earlier stay folded under it, behind the slivers and the count. A card with nothing more to show unfolds the list instead. An opened card too tall for the room under the clock pushes the clock up and fades it, as the unfold does, and scrolling down shows its top. Once open, the card takes taps as in the open list. The Pile isn't a grouping: it holds all of New in time order and never gathers an app's cards. While it rests, only its card can be swiped away or held for its Preview, and once opened each card in it can. Back folds the list back into the Pile, Back again closes an opened card, and Back again shows the stock lock screen. Each wake starts at the Pile, with its card closed.
+The Pile is the list itself, scrolled to its top. Scrolling up anywhere unfolds it under the finger: the cards folded under the top one slide out from behind it, Priority, New, then Earlier, the same cards in the same order, and the slivers and count fade. The clock stays where it is until the list reaches it, then the list pushes it up and it fades, so the list takes its place. Tapping the Pile's count unfolds it and scrolls New to the top. Tapping the Pile's card opens just that card, in place, while the view stays at rest (ADR 0018): a Conversation stack opens into its messages with the newest one expanded and its buttons showing, a Priority App stack opens into its cards, and a card expands. The rest of New and Earlier stay folded under it, behind the slivers and the count. A card with nothing more to show unfolds the list instead. An opened card too tall for the room under the clock pushes the clock up and fades it, as the unfold does, and scrolling down shows its top. Once open, the card takes taps as in the open list. The Pile isn't a grouping: it holds all of Priority and New, each in time order, and never gathers an app's cards. While it rests, only its card can be swiped away or held for its Preview, and once opened each card in it can. Back folds the list back into the Pile, Back again closes an opened card, and Back again shows the stock lock screen. Each wake starts at the Pile, with its card closed.
 
 Unlocking after the view was up for a moment checks all of New, the cards folded under the Pile included. A card that arrives while the view is up counts once it too has shown for a moment, whichever way the phone is unlocked. Tapping empty space, or swiping up from *Tap to unlock* at the bottom, unlocks; swiping up anywhere else scrolls. Tapping the clock asks to unlock, then opens the alarms, and tapping the date opens the calendar at today the same way, as in the Panel's header. Pulling down at the top opens Search.
 
@@ -98,11 +98,33 @@ Tapping the Preview's image opens a full-screen viewer, still without unlocking.
 
 Chronotif reads Attachments through the sending app's content links, which Android lets notification listeners read. Many apps send a shrunk preview rather than the original, so a saved image can be lower quality than the one in the chat. An Attachment that can't be read just isn't shown.
 
+## App levels and pinned cards
+
+Agreed in the November 2026 interview about users asking for some apps' notifications to stay on top, and in the December 2026 one that folded in leaving apps out (ADR 0031, ADR 0032).
+
+Every app has an App level: **Priority**, **Normal** (every app until picked), **Quiet** or **Excluded**. Each channel Chronotif has seen follows its app until given a level of its own, so a bank's sign-in codes can be Priority while its offers are Quiet. A conversation's own channel counts as the channel it was split from, so chats don't each get a row. *Settings → Panel → App levels* lists every app on the phone, work-profile apps marked, the ones given a level first, then A–Z, with search. An app's page sets its level and lists the channels Chronotif has seen it post on; a channel appears there once something is posted on it, since Android doesn't let Chronotif read the full list. A card's Preview offers *App level*, for *This app* or the card's channel, with the four levels and, for a channel, *Same as app*. From the lock-screen view, the Preview asks to unlock first.
+
+A Priority app's cards sit in **Priority**, a section between Media players and New, newest first. One app's neighbouring cards that arrived within 30 minutes of the newest stack there as in Earlier (ADR 0004), but show in full. A Priority app's card stays there through checks, until it's opened from Chronotif (tapped, a button used, or replied to), cleared, or older than the **Priority time limit**: 4 hours, 24 hours (the default), 3 days or Never, set at the top of *App levels*. The limit counts from when the card arrived, or for a chat from its newest message, so a new message keeps the chat up. A snoozed card comes back to Priority. Priority has no Clear for the whole section. Opening the app some other way doesn't count, so a card stays until the app removes it or the limit passes. For a conversation, the messages since it was last opened, and within the limit, stack in Priority, and the older ones in its Earlier stack.
+
+A **Pinned card** sits in Priority whatever its app's level, until unpinned. *Pin* in a card's Preview opens into *Until I unpin*, *For 1 hour* and *Until tonight* (midnight); the Preview of a pinned card offers *Unpin*. Opening it or a check doesn't unpin it, and the time limit doesn't apply. Pinning a conversation pins the whole chat: all its messages sit in Priority, new ones joining them. Swiping a pinned card away clears it, and the pin goes with it; when the app removes the notification, the pin goes too. A snoozed pinned card comes back pinned. When a pin ends, the card goes where its app's level puts it: Earlier if it was checked, New if it arrived since.
+
+A Quiet app's cards never count as New: they go to Earlier at their own time and never bring up the lock-screen view or light the edge handle. Chronotif can't silence another app, so its sound and vibration stay as Android's notification settings have them; Settings says so.
+
+An Excluded app's notifications never show in Chronotif, calls and Media players included: not in the Panel, not on the lock-screen view, never New (ADR 0032). Chronotif doesn't cancel, snooze or change them, so the system shade, heads-up banners, sound, vibration and screen wake carry on as Android decides, and clearing in Chronotif never touches them. An Excluded app's call or alarm screen still keeps the lock-screen view from covering it. Excluding the app leaves out all its channels, and they keep their own levels for when it comes back. Since its cards never show, an Excluded app is brought back from *App levels*.
+
+What a card announces (the edge handle's count and light, the tile's count, bringing up the lock-screen view) follows its app's level, pinned or not: a Priority or Normal card announces its arrival once, a Quiet or Excluded one never does.
+
+On the lock-screen view, Priority comes first in the Pile, so its newest card or stack rests whole on top, with Priority's other cards and then New's folded behind it, and "N more" counts both. A Priority card brings up the lock-screen view when it arrives, as a New card does, but not again once it has been checked; it then just stays on top of the Pile.
+
+Changing a level never brings checked cards back up. Made Priority, an app's New cards move to Priority and its Earlier ones stay. No longer Priority, its Priority cards go to Earlier. Made Quiet or Excluded, its New and Priority cards go to Earlier. No longer Quiet, only its next notifications are New. No longer Excluded, what arrived since the last check while it was Excluded comes back New, since excluding hid those cards without them being seen. A channel's level changes the same way.
+
+Levels and the Priority time limit are settings. Pins, the channels Chronotif has seen, and when each notification was last opened come from notifications and stay on the phone.
+
 ## Calls, media and Running
 
 Agreed in the October 2026 interview about always-running services crowding the top of the panel.
 
-Ongoing calls come first, then Media players, then New and Earlier. Every other ongoing notification is Running: always-running services, connected devices, step counters, downloads, navigation and timers. Running sits below Earlier behind an "N running" pill and collapses again each time the panel opens. When Running is all there is, only the pill shows.
+Ongoing calls come first, then Media players, then Priority, New and Earlier. Every other ongoing notification is Running: always-running services, connected devices, step counters, downloads, navigation and timers. Running sits below Earlier behind an "N running" pill and collapses again each time the panel opens. When Running is all there is, only the pill shows.
 
 A media player stays a Media player while paused, even though apps drop the ongoing flag when they pause. It never falls into Earlier. Calls, Media players and Running never count as New. Calls and Running never bring up the lock-screen view by themselves. A call in progress doesn't keep it away either: when something else brings it up, the call sits whole under the clock, and tapping its card goes back to the call screen without unlocking, as the system shade does; its buttons, such as Hang up, work without unlocking too. Only a call ringing in, or a call or alarm screen that opened full screen in the last minute, keeps the view away. A playing Media player does, unless the lock-screen view is off, so waking the phone during playback shows its artwork and controls; a paused one doesn't, since apps leave paused players around for hours (ADR 0012). On the lock-screen view, Running sits below Earlier behind its pill, as in the Panel.
 
@@ -110,7 +132,7 @@ A Media player is drawn from the app's media session, like the system shade's pl
 
 ## Opening the Panel
 
-The status-bar swipe brings the Panel down under the finger, like the system shade: it appears with the first downward movement and follows it. Let go past a third of the screen, or flick down, and it opens; otherwise it slides back up. A tap on the status bar opens it at once, and so do the edge handle's gestures set to the Panel and the Quick Settings tile. While the Panel follows the finger, the light dim behind it follows too; the blur comes in once it has opened.
+The status-bar swipe brings the Panel down under the finger, like the system shade: it appears with the first downward movement and follows it. Let go past a third of the screen, or flick down, and it opens; otherwise it slides back up. A tap on the status bar opens it at once, and so do the edge handle's gestures set to the Panel and the Quick Settings tile. So does Open panel (ADR 0028), a shortcut on a long press of the app icon that is also an activity. Gesture apps such as GMD Gestures and One Hand Control, and launchers such as Nova, list it among app shortcuts as *Chronotif panel*, next to *Chronotif Search*. Open panel closes the Panel if it's open, so one gesture both opens and closes it. While locked, it asks to unlock first, as the tile does. While the Panel follows the finger, the light dim behind it follows too; the blur comes in once it has opened. Opened any other way, it comes in the way a full pull ends: it slides down from 96 dp above while fading in, over about 300 ms. The dim and blur are there at once, since a blur that comes in late feels like lag. It closes the same way back up. *Settings → Panel → Animation speed* stretches it and all of Chronotif's other animations: Quick (the default), Normal (1.5×) or Relaxed (2×). Android's animation scale in Developer options applies on top, so *Remove animations* still turns them off. Motion that follows a finger stays under the finger.
 
 The header and dim show at once and the cards right after. A long list fills in from the top. Every open starts like a new one: cards collapsed, no reply box, scrolled to the top.
 
@@ -118,11 +140,38 @@ Being on screen counts as a check once the Panel's cards have shown for about 1.
 
 After an update, the first Panel open shows What's new on a sheet over the cards: the release notes this version has that weren't shown before, so a nightly that adds a line shows just that line. It shows once, however it's closed. Back closes the sheet, not the Panel. A new install shows nothing, and the first update from a version without What's new shows only the new version's own notes. While the sheet covers the cards the Panel isn't seen: closing it then is no check, and the 1.5 seconds count from when the sheet goes. The lock-screen view never shows it.
 
+## Appearance
+
+*Settings → Appearance* sets how the Panel, Search and the lock-screen view look, never what they show or in what order (ADR 0033). Nothing there changes the look until something is picked, apart from counts and Send buttons on a light wallpaper accent, which now use black text.
+
+The Backdrop is what the Panel and Search lay over the screen: a blur, 0% to 100% of 96 dp (50%, so 48 dp, unless changed), and a dim. The dim has two values: one kept for a blurred Backdrop (20% unless changed) and one for an unblurred one (85%), and the Dim slider changes whichever is in use. The Backdrop doesn't blur with Blur at 0%, before Android 12, or while the phone has turned blur off, as Battery saver does; the unblurred dim is used then. A Panel kept between opens is built again if the phone's blur has turned on or off since. The lock-screen view has no Backdrop and keeps the wallpaper sharp.
+
+Card opacity runs from 40% to 100% (95% unless changed) and applies to every card in the Panel, Search and the lock-screen view, receded cards and stack slivers in proportion. The Preview and What's new stay opaque. Card colour is Neutral, Tinted (some Accent colour mixed in) or Pure (white in light mode, black in dark). The Accent colour comes from the wallpaper unless one of five fixed colours is picked, or one is made with the colour picker at the end of the row. The picker sets Hue, Vividness and Shade, and Shade sets how bright the colour looks, kept between near-white and near-black. Counts and Send buttons put white on the accent, or black when the accent is too light for white to read (under 3:1 contrast), as the wallpaper's own light accent often is; counts, Send buttons, links and progress take it, and so does the edge handle's New tint while that's left at the accent colour. Text stays black or white for the phone's light or dark mode.
+
+A Style sets the Backdrop and card opacity at once. Each is listed as blur, dim over a blur, dim without one, card opacity:
+
+| Style | Blur | Dim (blurred) | Dim (no blur) | Cards |
+|---|---|---|---|---|
+| Classic, the look above | 50% | 20% | 85% | 95% |
+| Frosted | 100% | 10% | 70% | 60% |
+| Solid | off | – | 85% | 100% |
+| Clear | 20% | 5% | 75% | 45% |
+| Soft | 100% | 0% | 80% | 80% |
+| Deep | 70% | 50% | 90% | 85% |
+| Smoked | off | – | 90% | 70% |
+| Bright | 30% | 0% | 80% | 100% |
+
+Styles show as tiles, four to a row, each drawn with its own blur, dim and card in the colours picked now. Moving a slider afterwards shows Custom. Colours stay as picked whatever the Style.
+
+A preview at the top of the page follows each change as it's made, in the phone's light or dark mode, as the Panel is.
+
 ## The edge handle
 
 Each Handle gesture on the edge handle does the Handle action set for it under *Settings → Edge handle → Gestures* (ADR 0022). The gestures are Tap, Double-tap, Hold, Swipe down, Swipe up and Swipe inward. Swipe outward isn't one, since there's no room past the screen edge. A swipe counts once the finger has moved about 22dp, and its longer direction names it. The actions are the Panel, Search, Sleep, the Lock-screen shortcut actions (flashlight, camera, QR scanner, Do Not Disturb, an app) and None. Unchanged, Tap and Swipe inward open Search, Swipe down opens the Panel, Hold is Sleep, and Double-tap and Swipe up do nothing (ADR 0024). An install from before 0.3.3 keeps the map it had: Tap, Swipe down and Swipe inward open the Panel and Hold opens Search, except for any gesture already picked. Any combination is allowed, even one with no way to the Panel; the Quick Settings tile still opens it.
 
 Holding the handle until it buzzes and then dragging moves it, and it snaps to the nearer side at the height it's let go. Let go without dragging and Hold's action runs instead. A gesture set to None does nothing and doesn't click.
+
+At rest the handle shows at the opacity set under *Settings → Edge handle → Opacity*, from 10% to 100%, so it can sit over text being read. A new install starts at 25%; an install from before 0.3.3 stays at 100% until the slider is moved. Lit while anything is New, it keeps that opacity and only changes colour. Touched, it shows at full strength, including while it's dragged; let go, it stays so for about 2 seconds, then fades back over half a second. The Button shape is a ring with a dot and nothing around it. Its touch area is the square it sits in, wider than what's drawn, as the thin line's is.
 
 Tap acts at once while Double-tap is set to None. Once Double-tap does something, a tap waits Android's double-tap timeout (about 0.3 seconds) to see whether a second follows, and Settings says so under Double-tap.
 
@@ -162,16 +211,19 @@ Results show while locked, contacts, calendar events and Files included (ADR 001
 
 ## Tutorial
 
-*Settings → Tutorial*, above Tips, runs Chronotif hands-on with made-up notifications. Each part is a few steps; a step says what to try, shows *✓ That's it* once the user did, and Back and Continue move between steps whether or not they tried. The first part, Notifications, has six:
+*Settings → Tutorial*, above Tips, runs Chronotif hands-on with made-up notifications. Each part is a few steps; a step says what to try, shows *✓ That's it* once the user did, and Back and Continue move between steps whether or not they tried. The first part, Notifications, has eight:
 
 1. Open the Panel with the edge handle (or the status-bar swipe when it's on). The step names the first gesture set to the Panel; with none, it says so and offers a button to *Gestures*. The tutorial screen also offers to add the Chronotif tile to Quick Settings on Android 13 and newer, and says how to add it by hand on older versions.
 2. New and Earlier. The Panel opens with three samples in New (Daybook, Parcelly, and Maya Chen's two Murmur messages as a Conversation stack) and two in Earlier (Fernbank, Stride). Maya writes again a moment later. Closing the Panel after it was seen, then opening it again, moves what was seen to Earlier.
 3. Open the stack and close it by its name.
 4. Hold a card for its Preview, and reply or snooze from there.
-5. Swipe a card to clear it.
-6. Close the Panel.
+5. Priority apps. A new Parcelly card arrives in New; making Parcelly a Priority app from its Preview (*App level*) lifts it into Priority.
+6. Quiet apps. A new Daybook card arrives; making Daybook a Quiet app from its Preview sends it to Earlier. The step says Chronotif can't silence an app, and where *App levels* is in Settings.
+7. Pin. Pinning Maya's chat from its Preview lifts it into Priority until it's unpinned.
+8. Swipe a card to clear it.
+9. Close the Panel.
 
-While a part runs, the Panel, however it's opened, shows only the samples, with the step's card at its bottom; cards scroll up clear of it, and it steps aside for the keyboard. The samples have a last check of their own, so New and Earlier work as usual without touching the real one. Opening, replying, clearing, hiding a message and snoozing change only the samples: nothing reaches Android or an app, and a sample has nothing to open, so tapping it opens it in place. What's new waits for the real Panel. The edge handle's tint, the header and Search stay real.
+While a part runs, the Panel, however it's opened, shows only the samples, with the step's card at its bottom; cards scroll up clear of it, and it steps aside for the keyboard. The samples have a last check of their own, so New and Earlier work as usual without touching the real one. Opening, replying, clearing, hiding a message, snoozing, pinning and changing a sample app's level change only the samples: nothing reaches Android or an app, and a sample has nothing to open, so tapping it opens it in place. What's new waits for the real Panel. The edge handle's tint, the header and Search stay real.
 
 The second part, Search, has six steps over the same samples: pull down in the Panel for Search; open Search over anything with the edge-handle gesture set to it (named in the step, with a button to *Gestures* when there's none); ask Search something (`12*7.5+3`, `5 km in mi`, `time in tokyo`); find an app and tap it; add the Search widget (and, as an extra, the Search tile; holding Chronotif's icon and binding a launcher's swipe to its Search shortcut are described); and see what Search can do once allowed, with each step of Search's checklist and whether it's done, and a button to that checklist in Settings, where doing it counts in both places. While the Search part runs, Search says what a tap would open (an app, a Settings page, the browser, a contact's app, the calendar, a file's app, the clock app) instead of opening it, and sets no timer or alarm. The widget and checklist steps count once the user is back on the tutorial screen with them done. Finishing a part offers the next, keeping the samples, so it can go on in the Panel that's open.
 
@@ -197,6 +249,13 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Tap the clock on the lock-screen view: the unlock prompt shows, then Clock's alarms open. Tap the date: after the unlock, the calendar opens at today.
 - Wake the phone with nothing New and some checked notifications, on *Whenever there are notifications*. The clock shows with "N earlier" at the bottom; tapping it opens Earlier.
 - Let one app post three notifications within a few minutes, and another notification from it hours earlier, then check. Earlier shows the three as one collapsed App stack and the old one apart from them; tapping the stack opens the three in place.
+- Make an app a Priority app from a card's Preview (*App level → This app → Priority*) and let it post. Its card sits in Priority above newer New cards. Close and reopen the Panel: New has moved to Earlier, the Priority card hasn't. Tap it: it opens, and the next Panel shows it in Earlier. Lock the phone and let it post again: the view wakes with its card on top of the Pile.
+- Make an app a Quiet app and let it post. The card shows in Earlier, the edge handle doesn't light, and the lock-screen view doesn't come up for it.
+- Set the Priority time limit to 4 hours. A Priority app's card from over 4 hours ago that was never opened shows in Earlier.
+- Pin a checked card *Until I unpin*: it sits in Priority. Open it, close and reopen the Panel: it's still there. Hold it and tap Unpin: it goes back to Earlier. Pin one *For 1 hour* and open the Panel an hour later: it's back in Earlier. Pin a chat and have the person write: the new message joins it in Priority.
+- Exclude an app from *App levels*. Its cards leave the Panel and the lock-screen view, and it no longer counts as New, but the system shade still shows it and it still sounds. Set it back to Normal: what it posted since the last check comes back New.
+- Open an app's page in *App levels* after it has posted on two channels. Give one channel Quiet: only that channel's cards go to Earlier. Set the app to Excluded: both channels leave, and the channel row is greyed with its level kept.
+- With a work profile, a work app shows in *App levels* as a separate row marked (work).
 - Receive several messages in one conversation. New shows a collapsed stack with the count on the Avatar; tapping it shows one card per message. Messages from before the last check sit in the conversation's own Earlier stack.
 - Swipe one message card away. Only that message disappears; the chat stays in the system shade. Swipe the collapsed stack and the conversation is cleared everywhere.
 - Check a chat, then receive one new message in it. Swipe that New message away: the edge handle goes unlit, the older messages stay in Earlier, and locking and waking the phone (on *When something is new*) shows the stock lock screen.
@@ -222,6 +281,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Get notifications from two apps, dismiss one, then pull down at the top of the panel. Search opens with the keyboard up, and its row shows both apps, the newer first. Type "tok": TikTok is listed. Tap it: TikTok opens and the panel closes.
 - Pull down on the lock-screen view and tap a suggestion. The unlock prompt shows, then the app opens. Pull down again and press Back: the notifications are back, still locked.
 - Open the panel with the status-bar swipe and keep dragging down. Search doesn't open.
+- Open the Panel with the edge handle, the tile and Open panel. Each time the blur is there at once and the Panel slides down into it while fading in; it never appears all at once. Press Back while it's still sliding: it goes back up from where it was, without a jump.
 - Pull a little way down from the status bar and let go slowly. The Panel slides back up and New is unchanged. Pull past a third of the screen, or flick down: it opens.
 - Close the Panel and swipe the status bar again straight away. The Panel opens, not the system shade.
 - On a new install, with BCA open and the accessibility service off, tap the edge handle. Search opens over BCA; Back returns to it. Swipe down on the handle: the Panel opens. Hold it until it buzzes and let go: the screen goes black and the display sleeps.
@@ -232,6 +292,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Set Swipe inward to Flashlight and swipe inward: the flashlight turns on; again, and it turns off. Hold the handle and drag it to the other side: it moves, and nothing else runs.
 - Add the Search tile and the Search widget. Each opens Search with the keyboard up, also from the lock screen, where tapping an app asks to unlock first.
 - Long-press Chronotif's icon and tap Search. Search opens.
+- Long-press Chronotif's icon and tap Open panel. The Panel opens over the home screen. In GMD Gestures, bind a gesture to the *Chronotif panel* shortcut and use it in another app: the Panel opens over it; use it again with the Panel open: the Panel closes. Lock the phone and use it: the unlock prompt shows, then the Panel opens.
 - Type `12*7.5+3`: the answer card shows "= 93"; tap it and paste somewhere: `93`. Type `5 km in mi`, `30 c`, `time in tokyo`: each shows its answer above the apps.
 - Turn on *Find contacts* and allow the permission. Type the start of a contact's surname: the contact shows with its number. Tap the message button: WhatsApp opens the chat if the contact uses it, otherwise the SMS app opens to that number. The call button opens the dialer. Turn on *Call from Search*: the call button starts a WhatsApp call, and a video call button appears. Lock the phone, open Search from the tile and type the same: the contact shows, and its buttons ask to unlock. Turn on *Hide sensitive content* and try again: no contacts, only *Unlock to see all results*. Tap it and unlock: the contact shows.
 - Turn on *Find calendar events*, add a weekly event, and type its first word. It shows once, at its next date.
@@ -250,6 +311,11 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Type `timer 10 min`: the card shows 10 min and Tap to start. Tap it: a message says the timer started, Search closes, and the clock app's timer runs without the clock app opening. Type `alarm 6:30`: the card shows 06:30 (or 6:30 AM) and Tomorrow, or Today before 6:30. Press Go: the alarm is set for the morning. Lock the phone and do the same from the Search tile: it's set without unlocking.
 - Type a number that isn't saved, `0812 3456 7890`: no sum, one row saying Not in your contacts. The call button opens the dialer with it; the WhatsApp button opens a chat with +62 812-3456-7890.
 - Turn on *Find files*: Android's All files access page opens; allow Chronotif and go back, and the switch is on. Download a PDF and type a word of its name: it shows under Files with Download and today's date. Tap it: it opens in the PDF viewer. Type an artist's name: their songs show, with covers. Turn on *Hide sensitive content* and type it on the lock screen: no files, only *Unlock to see all results*.
+- Open *Settings → Appearance* on a fresh install: Style shows Classic, Blur 50%, Dim 20%, Card opacity 95%, Neutral, From your wallpaper, and the Panel looks as it did before. Pick Frosted: the sliders move to 100%, 10% and 60% and the preview's cards show the blurred shapes through them. Open the panel over a colourful app: the same. Move Card opacity: Style shows Custom.
+- With Frosted picked, turn on Battery saver (which turns blur off on most phones) and open the Panel: the dim is deep and the cards are readable over the sharp app. Settings → Appearance says the phone isn't blurring right now, and Dim shows the unblurred value. Turn Battery saver off: the next Panel blurs again.
+- Pick Solid: no blur, a deep dim and opaque cards in the Panel and Search.
+- Tap the colour wheel at the end of the Accent row, drag Hue to yellow and Shade to the right, and tap Use colour: the wheel shows the colour in its middle, and in the Panel the count on a New card has black digits. Pick Blue: the digits turn white again. Tap the wheel again: the sliders are where they were left.
+- Make pink with the colour picker as the Accent colour and pick Tinted cards: counts and Send buttons are pink and the cards lean pink, in the Panel, Search and on the lock-screen view; with the edge handle's New colour left at the accent colour, the handle lights pink. Lock the phone: the wallpaper is sharp, with no blur or dim.
 
 ## Automated verification
 

@@ -46,6 +46,14 @@ object Panel {
     private var current: OverlayPanel? = null
     @SuppressLint("StaticFieldLeak")
     private var kept: OverlayPanel? = null
+    /** When the last overlay panel closed, by uptime. */
+    private var closedAt = Long.MIN_VALUE / 2
+
+    /**
+     * Launching an activity takes window focus, which closes an open panel; a panel that closed
+     * this recently was open when the Open panel entry was used, so [toggle] leaves it closed.
+     */
+    private const val TOGGLE_WINDOW_MS = 600L
 
     fun open(context: Context, focusKey: String? = null, replyIndex: Int = -1) {
         val panel = current?.takeIf { !it.closing } ?: overlay(context, pulling = false)
@@ -54,6 +62,19 @@ object Panel {
             return
         }
         if (focusKey != null) panel.focusWhenReady(focusKey, replyIndex)
+    }
+
+    /**
+     * What the Open panel entry does (ADR 0028): closes the panel when it's open, otherwise opens
+     * it. Its activity may take window focus before this runs, closing the panel already.
+     */
+    fun toggle(context: Context) {
+        val open = current?.takeIf { !it.closing }
+        when {
+            open != null -> open.close()
+            SystemClock.uptimeMillis() - closedAt < TOGGLE_WINDOW_MS -> Unit
+            else -> open(context)
+        }
     }
 
     /** A status-bar pull the panel follows, or null when it can't (the caller then just opens it). */
@@ -79,6 +100,8 @@ object Panel {
         // A panel kept from before the Tutorial started, or ended, shows the wrong notifications.
         val source = Tutorial.source ?: CardSource.Real
         if (kept?.source !== source) drop()
+        // Battery saver, say, turned the phone's blur on or off: the kept panel's dim would be wrong (ADR 0033).
+        if (kept?.blurChanged() == true) drop()
         val wasKept = kept != null
         val panel = kept ?: OverlayPanel(app, source)
         kept = null
@@ -111,6 +134,7 @@ object Panel {
 
     internal fun removed(panel: OverlayPanel) {
         if (current === panel) current = null
+        closedAt = SystemClock.uptimeMillis()
         if (kept !== panel) kept?.destroy()
         kept = panel
     }
@@ -138,7 +162,11 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
         .let { ContextThemeWrapper(it, R.style.Theme_Chronotif_Panel) }
     private val wm = ctx.getSystemService(WindowManager::class.java)
-    private val blur = Build.VERSION.SDK_INT >= 31 && wm.isCrossWindowBlurEnabled
+    /** Whether this panel's Backdrop blurs, as when it was built. */
+    private val blur = Backdrop.blurs(ctx)
+
+    /** The phone's blur turned on or off since this was built, so its dim no longer fits. */
+    fun blurChanged() = blur != Backdrop.blurs(ctx)
     // The window dims instead of the view: Android then gives the status and navigation bars
     // light icons over it, as for the shade. A view scrim leaves them to the app underneath, so
     // the view only dims while a pull is moving (see dimWindow).
@@ -225,11 +253,14 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         root.accessibilityPaneTitle = ctx.getString(R.string.tile_label)
     }
 
-    private val blurRadius = ctx.dp(48)
+    private val blurRadius = Backdrop.radius(ctx)
     /** Faster than this, a pull let go short of a third of the screen still opens: a flick. */
     private val flingVelocity = ctx.dp(1000).toFloat()
     private var settling: ValueAnimator? = null
     private var windowUpdatedAt = 0L
+
+    /** Slides it away, as Back does. */
+    fun close() = view.close()
 
     fun focusWhenReady(key: String, replyIndex: Int) {
         if (hadFocus) view.focus(key, replyIndex) else pendingFocus = key to replyIndex
@@ -243,8 +274,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         view.reset()
         hadFocus = false
         pendingFocus = null
-        // A pull starts out of sight, dimmed by the panel itself until it settles; see release().
-        view.pull(if (pulling) 0f else 1f)
+        // It starts out of sight. A pull is dimmed by the panel itself until it settles (see
+        // settle()). Any other open dims and blurs at once, before the panel slides in: a blur
+        // that comes in late reads as lag.
+        view.pull(0f)
         window(if (pulling) 0f else 1f, apply = false)
         params.flags = params.flags and HIDDEN_FLAGS.inv()
         root.visibility = View.VISIBLE
@@ -271,7 +304,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         }
         StatusBarSwipe.ownUiVisible(true)
         view.shown(pulling, timing)
-        if (!pulling) view.animateIn()
+        // Opened without a pull, it slides in the way a full pull ends, over the window's dim.
+        if (!pulling) {
+            settle(opens = true, from = 0f, duration = PanelView.OPEN_MS, pulled = false)
+        }
         root.postDelayed(focusTimeout, FOCUS_TIMEOUT_MS)
         return true
     }
@@ -293,11 +329,29 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     override fun release(dy: Float, velocityY: Float): Boolean {
         if (!attached) return false
         val opens = velocityY > flingVelocity || (dy >= screenHeight * PULL_OPENS && velocityY > -flingVelocity)
-        val from = view.pullProgress
+        settle(opens, view.pullProgress, if (opens) 220L else 180L, pulled = true)
+        return opens
+    }
+
+    /**
+     * Slides the panel the rest of the way in from [from], or back out. A [pulled] panel dims as
+     * it goes, and once in the window takes over the dim; only then does it count as open. Any
+     * other open already has the window's dim and blur, so it only moves.
+     */
+    private fun settle(opens: Boolean, from: Float, duration: Long, pulled: Boolean) {
         settling = ValueAnimator.ofFloat(from, if (opens) 1f else 0f).apply {
-            duration = if (opens) 220L else 180L
+            this.duration = Motion.ms(duration)
             interpolator = DecelerateInterpolator(1.5f)
-            addUpdateListener { progress(it.animatedValue as Float) }
+            addUpdateListener {
+                // Closing mid-way (Back, a tap outside) takes over the panel's motion from here.
+                if (view.isClosing) {
+                    settling = null
+                    it.cancel()
+                    return@addUpdateListener
+                }
+                val v = it.animatedValue as Float
+                if (pulled) progress(v) else view.pull(v)
+            }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (settling !== animation) return
@@ -306,13 +360,13 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
                         remove()
                         return
                     }
+                    if (!pulled) return
                     view.settle()
                     dimWindow()
                 }
             })
             start()
         }
-        return opens
     }
 
     /**
@@ -328,7 +382,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             return
         }
         settling = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = BLUR_IN_MS
+            duration = Motion.ms(BLUR_IN_MS)
             addUpdateListener { window(it.animatedValue as Float, dim = false) }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -341,7 +395,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
 
     /** The window's dim (unless [dim] is false) and blur, [amount] of the way in. */
     private fun window(amount: Float, dim: Boolean = true, apply: Boolean = true) {
-        params.dimAmount = if (dim) PanelView.scrimAlpha(blur) * amount else 0f
+        params.dimAmount = if (dim) Backdrop.dim(blur) * amount else 0f
         if (blur) params.blurBehindRadius = (blurRadius * amount).toInt()
         if (!apply || !attached) return
         val now = SystemClock.uptimeMillis()
