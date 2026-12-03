@@ -4,3 +4,4 @@ Retry with persistent private Gradle diagnostics after runner environment verifi
 Run with corrected persistent logging script.
 Retry after fixing SetupActivity update-intent constant visibility and extending notification test.
 Retry with native font metrics for oversized clock regression test (Windows API 34).
+Run with sanitized live Gradle output and full test exceptions in GitHub Actions.
