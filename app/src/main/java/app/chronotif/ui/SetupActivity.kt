@@ -98,21 +98,21 @@ class SetupActivity : Activity() {
     private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", true) ||
         Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
 
-    private companion object {
+    companion object {
         /** A listener the system is still binding looks disconnected for a moment after launch. */
-        const val SETTLE_MS = 2000L
+        private const val SETTLE_MS = 2000L
         /** How long after the first Back a second one leaves settings; a short toast's length. */
-        const val LEAVE_WINDOW_MS = 2000L
-        const val REQUEST_SEARCH_PERMISSION = 10
-        const val REQUEST_SPEECH = 1
+        private const val LEAVE_WINDOW_MS = 2000L
+        private const val REQUEST_SEARCH_PERMISSION = 10
+        private const val REQUEST_SPEECH = 1
         /** Results shown at most; more means the query is too short to be useful. */
-        const val RESULTS = 30
+        private const val RESULTS = 30
         /** Every field Usage data sends, for people using the app. */
-        const val USAGE_DATA_DOC = "https://github.com/lgg/chronotif/blob/main/docs/usage-data.md"
-        const val NEW_ISSUE = "https://github.com/lgg/chronotif/issues/new/choose"
-        const val EXTRA_UPDATES = "app.chronotif.OPEN_UPDATES"
+        private const val USAGE_DATA_DOC = "https://github.com/lgg/chronotif/blob/main/docs/usage-data.md"
+        private const val NEW_ISSUE = "https://github.com/lgg/chronotif/issues/new/choose"
+        internal const val EXTRA_UPDATES = "app.chronotif.OPEN_UPDATES"
         // The Play build leaves this link and the Support sheet out (ADR 0021).
-        const val KOFI = "https://ko-fi.com/nagarete"
+        private const val KOFI = "https://ko-fi.com/nagarete"
     }
 
     private var settled = false

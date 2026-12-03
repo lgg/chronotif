@@ -6,6 +6,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import app.chronotif.ui.SetupActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,5 +116,9 @@ class UpdateAvailableTest {
         Updater.offerAvailable(context, "9.0.0")
         assertEquals("9.0.0", Updater.available)
         assertEquals(1, shadowOf(nm).allNotifications.size)
+        val notification = shadowOf(nm).allNotifications.single()
+        val tap = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(SetupActivity::class.java.name, tap.component?.className)
+        assertTrue(tap.getBooleanExtra(SetupActivity.EXTRA_UPDATES, false))
     }
 }
