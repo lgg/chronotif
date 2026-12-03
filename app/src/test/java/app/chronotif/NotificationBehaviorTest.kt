@@ -2280,13 +2280,14 @@ class NotificationBehaviorTest {
     private fun picture() = Viewable(null, android.graphics.drawable.BitmapDrawable(context.resources,
         android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)))
 
-    /** Runs the main looper until [done], while the export's own thread works. */
+    /** Pumps the main looper while a worker runs, with a bounded wait even under a fake clock. */
     private fun waitFor(done: () -> Boolean) {
-        val until = System.currentTimeMillis() + 5000
-        while (!done() && System.currentTimeMillis() < until) {
-            Thread.sleep(10)
+        repeat(500) {
             shadowOf(Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
         }
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun withViewer(share: (start: (finished: (Boolean) -> Unit) -> Unit) -> Unit, block: (Activity, app.chronotif.ui.ImageViewer) -> Unit) {
@@ -2409,10 +2410,15 @@ class NotificationBehaviorTest {
         Prefs.currencyRates = false
         withLockView { activity ->
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "100 usd to eur")!!
-            shadowOf(Looper.getMainLooper()).idle()
-            val offer = views(search).filterIsInstance<TextView>()
-                .first { it.text.toString() == context.getString(R.string.search_currency_off_title) }
-            (offer.parent as View).performClick()
+            // Search matches on its own worker lane; idling the main looper once does not
+            // guarantee that the matching result has been posted back yet.
+            val title = context.getString(R.string.search_currency_off_title)
+            fun offer() = views(search).filterIsInstance<TextView>()
+                .firstOrNull { it.text.toString() == title }
+            waitFor { offer() != null }
+            val card = offer()
+            assertNotNull("Currency opt-in card must appear while locked", card)
+            (card!!.parent as View).performClick()
             assertFalse("Not turned on while locked", Prefs.currencyRates)
             shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
             shadowOf(Looper.getMainLooper()).idle()

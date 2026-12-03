@@ -6,3 +6,4 @@ Retry after fixing SetupActivity update-intent constant visibility and extending
 Retry with native font metrics for oversized clock regression test (Windows API 34).
 Run with sanitized live Gradle output and full test exceptions in GitHub Actions.
 Explicit owner-requested v0.3.4 release: selectable Instant / Default panel blur animation.
+Retry v0.3.4 after synchronizing the lock-screen currency test with the async Search worker.
