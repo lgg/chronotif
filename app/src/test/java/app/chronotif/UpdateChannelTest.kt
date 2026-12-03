@@ -68,7 +68,9 @@ class UpdateChannelTest {
         assertEquals(listOf("nightly-0.2.5-172", "v0.2.4"), Updater.feedTags(atom))
     }
     @Test fun onlyReleasePackageSupportsInAppUpdates() {
-        assertTrue(Updater.supportsInAppUpdate("app.chronotif"))
+        assertTrue(Updater.supportsInAppUpdate("app.chronotif.lgg"))
+        assertFalse(Updater.supportsInAppUpdate("app.chronotif"))
+        assertFalse(Updater.supportsInAppUpdate("app.chronotif.lgg.debug"))
         assertFalse(Updater.supportsInAppUpdate("app.chronotif.dev"))
         assertFalse(Updater.supportsInAppUpdate("app.chronotif.debug"))
     }

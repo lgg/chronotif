@@ -9,8 +9,8 @@ stay accessible without competing for the same attention.
 
 **Android 11 or newer.** No accounts or ads. Your notifications stay on your phone. In this fork, anonymous [Usage data](docs/usage-data.md) and automatic update installation are disabled by default. Both are opt-in. The fork also extends the panel clock and date appearance settings. See [fork policy](docs/fork-policy.md) and [fork test releases](https://github.com/lgg/chronotif/releases).
 
-[Download stable](https://github.com/nagarete/chronotif/releases/latest) ·
-[Nightly builds](https://github.com/nagarete/chronotif/releases?q=nightly&expanded=true) ·
+[Download stable](https://github.com/lgg/chronotif/releases/latest) ·
+[Nightly builds](https://github.com/lgg/chronotif/releases?q=nightly&expanded=true) ·
 [Website & interactive demo](https://chronotif.com) ·
 [Setup help](docs/guide.md#install)
 
@@ -102,7 +102,7 @@ the system lock screen, which stays locked until you unlock it.
 
 ## Get started
 
-1. Download the APK from [GitHub Releases](https://github.com/nagarete/chronotif/releases)
+1. Download the APK from [GitHub Releases](https://github.com/lgg/chronotif/releases)
    and open it. Allow your browser or file manager to install unknown apps if asked.
 2. Open Chronotif and grant **Notification access** so it can show and act on your notifications.
 3. Allow **Display over other apps** for the edge handle and lock-screen view.
@@ -116,7 +116,7 @@ Return to Chronotif and grant access again. On HyperOS, the switch is under
 
 See the [installation guide](docs/guide.md#install) for screenshots, Xiaomi permissions,
 and help with installation problems. Chronotif checks Releases once a day and installs
-updates by itself unless you turn that off under **Updates**; then a notification asks first. You can always install newer APKs from Releases yourself. Under **Updates**, choose **Stable**
+notifies you of available releases; automatic installation is off unless you enable it under **Updates**. You can always install newer APKs from Releases yourself. Under **Updates**, choose **Stable**
 for published stable releases or **Nightly** for changes still being tested. Both use the same
 app and keep your settings. Switching back to Stable waits for a newer stable release.
 If your installed version has no channel setting, install a nightly APK once to opt in.

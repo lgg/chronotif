@@ -19,7 +19,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.chronotif"
+        applicationId = "app.chronotif.lgg"
         minSdk = 30
         targetSdk = 36
         // This is the next stable version. CI adds the nightly suffix and build number.

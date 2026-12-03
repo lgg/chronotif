@@ -51,7 +51,7 @@ object Updater {
     const val RELEASES_URL = "$REPO/releases"
 
     /** Test APKs use a different package and signing key, and have their own release tags. */
-    fun supportsInAppUpdate(packageName: String) = packageName == "app.chronotif"
+    fun supportsInAppUpdate(packageName: String) = packageName == "app.chronotif.lgg"
     private const val MAX_APK_BYTES = 50L shl 20
     private const val JOB_ID = 1
     /** The one-off install that waits for the battery after a daily check found it low. */
