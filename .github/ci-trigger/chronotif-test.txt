@@ -1,3 +1,4 @@
 Explicit owner-requested fork release: v0.3.3, first app.chronotif.lgg APK.
 Retry after runner environment configuration; includes upstream #132–138 (03a4048).
 Retry with persistent private Gradle diagnostics after runner environment verification.
+Run with corrected persistent logging script.
