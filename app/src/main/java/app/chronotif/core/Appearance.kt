@@ -15,6 +15,19 @@ object Appearance {
     const val BLUR_DEFAULT = 50
     const val BLUR_STEP = 10
 
+    /** Fork-specific timing of the window blur during a status-bar pull. */
+    enum class BlurAnimation(val key: String) {
+        INSTANT("instant"),
+        DEFAULT("default");
+
+        /** A device without window blur must keep the original dim-only path. */
+        fun instantPull(blurs: Boolean): Boolean = blurs && this == INSTANT
+
+        companion object {
+            fun of(key: String?): BlurAnimation = entries.firstOrNull { it.key == key } ?: INSTANT
+        }
+    }
+
     /** The dim over a blur: a light tint, like the stock shade, so what's behind keeps its brightness. */
     const val DIM_BLURRED_DEFAULT = 20
     /** The dim without a blur: deep, so a sharp app behind doesn't compete with the list. */

@@ -71,6 +71,19 @@ class AppearanceTest {
         assertEquals(0x000000, Appearance.cards(dark = true, CardColour.PURE, blue, 95).card and 0xFFFFFF)
     }
 
+    @Test fun `instant pull blur only applies when window blur is active`() {
+        val instant = Appearance.BlurAnimation.INSTANT
+        val default = Appearance.BlurAnimation.DEFAULT
+        assertTrue(instant.instantPull(true))
+        assertEquals(false, instant.instantPull(false))
+        assertEquals(false, default.instantPull(true))
+        assertEquals(false, default.instantPull(false))
+        assertEquals(instant, Appearance.BlurAnimation.of(null))
+        assertEquals(instant, Appearance.BlurAnimation.of("unknown"))
+        assertEquals(default, Appearance.BlurAnimation.of("default"))
+        assertEquals(instant, Appearance.BlurAnimation.of("instant"))
+    }
+
     @Test fun `unknown saved keys fall back to the defaults`() {
         assertEquals(Appearance.Accent.WALLPAPER, Appearance.Accent.of("chartreuse"))
         assertEquals(CardColour.NEUTRAL, CardColour.of(null))

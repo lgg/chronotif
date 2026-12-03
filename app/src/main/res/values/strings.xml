@@ -746,6 +746,11 @@
     <string name="appearance_backdrop">Background</string>
     <string name="appearance_blur">Blur: %1$d%%</string>
     <string name="appearance_blur_none">Blur: off</string>
+    <string name="appearance_blur_animation">Blur animation</string>
+    <string name="appearance_blur_instant">Instant</string>
+    <string name="appearance_blur_default">Default</string>
+    <string name="appearance_blur_animation_desc">Instant blurs the background as soon as the panel follows a swipe. Default fades the blur in after the panel settles. Only applies when window blur is available and enabled.</string>
+    <string name="settings_keywords_blur_animation">background blur instant delay delayed swipe gesture motion transition</string>
     <string name="appearance_blur_off">Your phone isn\'t blurring right now, often because Battery saver is on. The panel uses the dim below instead, and blurs again once your phone does.</string>
     <string name="appearance_blur_old">Blur needs Android 12 or newer. The panel uses the dim below instead.</string>
     <string name="appearance_dim">Dim: %1$d%%</string>

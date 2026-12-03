@@ -61,6 +61,7 @@
         <setting title="@string/appearance_style" summary="@string/appearance_style_desc" keywords="@string/settings_keywords_appearance" />
         <group heading="@string/appearance_backdrop">
             <setting title="@string/appearance_blur" />
+            <setting title="@string/appearance_blur_animation" summary="@string/appearance_blur_animation_desc" keywords="@string/settings_keywords_blur_animation" />
             <setting title="@string/appearance_dim" />
         </group>
         <group heading="@string/appearance_cards">

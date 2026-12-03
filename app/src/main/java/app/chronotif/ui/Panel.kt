@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import app.chronotif.CardSource
+import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Tutorial
@@ -258,6 +259,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     private val flingVelocity = ctx.dp(1000).toFloat()
     private var settling: ValueAnimator? = null
     private var windowUpdatedAt = 0L
+    /** Snapshot per open, including when a previously hidden panel is reused. */
+    private var instantPullBlur = false
 
     /** Slides it away, as Back does. */
     fun close() = view.close()
@@ -274,11 +277,12 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         view.reset()
         hadFocus = false
         pendingFocus = null
-        // It starts out of sight. A pull is dimmed by the panel itself until it settles (see
-        // settle()). Any other open dims and blurs at once, before the panel slides in: a blur
-        // that comes in late reads as lag.
+        // The fork can apply full blur before the first visible frame of a pull.
+        // Keep the existing gesture-driven scrim; only the timing of the window blur changes.
+        // Other entry points already dim and blur before the content slides in.
+        instantPullBlur = pulling && Prefs.blurAnimation.instantPull(blur)
         view.pull(0f)
-        window(if (pulling) 0f else 1f, apply = false)
+        window(if (pulling && !instantPullBlur) 0f else 1f, dim = !pulling, apply = false)
         params.flags = params.flags and HIDDEN_FLAGS.inv()
         root.visibility = View.VISIBLE
         try {
@@ -362,7 +366,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
                     }
                     if (!pulled) return
                     view.settle()
-                    dimWindow()
+                    // Instant already has the final blur and the same view tint. Do not
+                    // restart at radius zero or run another window animation after release.
+                    if (!instantPullBlur) dimWindow()
                 }
             })
             start()

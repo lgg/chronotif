@@ -7,7 +7,7 @@ Android. It shows notifications newest first, keeps what arrived since your last
 under New, and folds what you've already checked into Earlier. Those notifications
 stay accessible without competing for the same attention.
 
-**Android 11 or newer.** No accounts or ads. Your notifications stay on your phone. In this fork, anonymous [Usage data](docs/usage-data.md) and automatic update installation are disabled by default. Both are opt-in. The fork also extends the panel clock and date appearance settings. See [fork policy](docs/fork-policy.md) and [fork test releases](https://github.com/lgg/chronotif/releases).
+**Android 11 or newer.** No accounts or ads. Your notifications stay on your phone. In this fork, anonymous [Usage data](docs/usage-data.md) and automatic update installation are disabled by default. Both are opt-in. The fork also extends the panel clock and date appearance settings and adds **Appearance → Background → Blur animation** (Instant or Default). See [fork policy](docs/fork-policy.md) and [fork test releases](https://github.com/lgg/chronotif/releases).
 
 [Download stable](https://github.com/lgg/chronotif/releases/latest) ·
 [Nightly builds](https://github.com/lgg/chronotif/releases?q=nightly&expanded=true) ·

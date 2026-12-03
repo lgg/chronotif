@@ -866,6 +866,11 @@ class SetupActivity : Activity() {
                 Prefs.blur = it * Appearance.BLUR_STEP
                 preview.refresh()
             }
+            segmented(R.string.appearance_blur_animation,
+                listOf(getString(R.string.appearance_blur_instant), getString(R.string.appearance_blur_default)),
+                Prefs.blurAnimation.ordinal, note = getString(R.string.appearance_blur_animation_desc)) {
+                Prefs.blurAnimation = Appearance.BlurAnimation.entries[it]
+            }
             if (!offered) item(null, getString(if (Build.VERSION.SDK_INT >= 31) R.string.appearance_blur_off else R.string.appearance_blur_old))
             // One slider for the dim in use: the blurred one, or the one kept for no blur.
             val blurs = Backdrop.blurs(this)
@@ -1776,6 +1781,10 @@ class SetupActivity : Activity() {
             R.string.header_short_month -> onOff(Prefs.headerShortMonth)
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.appearance_blur_animation -> getString(when (Prefs.blurAnimation) {
+                Appearance.BlurAnimation.INSTANT -> R.string.appearance_blur_instant
+                Appearance.BlurAnimation.DEFAULT -> R.string.appearance_blur_default
+            })
             R.string.appearance_style -> styleName()
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.appearance_accent -> picked(accents, Prefs.accent)

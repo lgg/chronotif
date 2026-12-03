@@ -408,6 +408,11 @@ object Prefs {
         get() = sp.getInt("appearance_blur", Appearance.BLUR_DEFAULT).coerceIn(0, 100)
         set(v) = sp.edit().putInt("appearance_blur", v.coerceIn(0, 100)).apply()
 
+    /** Independent of the Appearance style; Instant is the fork's default. */
+    var blurAnimation: Appearance.BlurAnimation
+        get() = Appearance.BlurAnimation.of(sp.getString("appearance_blur_animation", null))
+        set(v) = sp.edit().putString("appearance_blur_animation", v.key).apply()
+
     /** The Backdrop's dim in percent while it blurs; see [dimPlain] for without. */
     var dimBlurred: Int
         get() = sp.getInt("appearance_dim_blurred", Appearance.DIM_BLURRED_DEFAULT).coerceIn(0, Appearance.DIM_MAX)

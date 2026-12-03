@@ -149,6 +149,29 @@ class SettingsSearchTest {
         indexMatchesThePages()
     }
 
+    @Test fun `blur animation is selectable searchable and survives restart and style changes`() {
+        assertEquals(app.chronotif.core.Appearance.BlurAnimation.INSTANT, Prefs.blurAnimation)
+        val o = open()
+        o.field.setText("blur animation")
+        val title = o.activity.getString(R.string.appearance_blur_animation)
+        assertTrue(texts(o.root).contains(title))
+        val result = all(o.root).first {
+            it.getTag(R.id.search_entry) != null && texts(it).contains(title)
+        }
+        result.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val row = all(o.root).first { it.tag == R.string.appearance_blur_animation }
+        val default = o.activity.getString(R.string.appearance_blur_default)
+        all(row).filterIsInstance<TextView>().first { it.text.toString() == default }.performClick()
+        Prefs.init(context)
+        assertEquals(app.chronotif.core.Appearance.BlurAnimation.DEFAULT, Prefs.blurAnimation)
+        Prefs.applyStyle(app.chronotif.core.Appearance.Style.FROSTED)
+        assertEquals(app.chronotif.core.Appearance.BlurAnimation.DEFAULT, Prefs.blurAnimation)
+        Prefs.blurAnimation = app.chronotif.core.Appearance.BlurAnimation.INSTANT
+        Prefs.init(context)
+        assertEquals(app.chronotif.core.Appearance.BlurAnimation.INSTANT, Prefs.blurAnimation)
+    }
+
     @Test fun `nothing found says so`() {
         val o = open()
         o.field.setText("zzzz")
