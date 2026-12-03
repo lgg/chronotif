@@ -117,24 +117,8 @@ jobs:
             $env:CHRONOTIF_KEY_ALIAS = 'androiddebugkey'
             $env:CHRONOTIF_KEY_PASSWORD = 'android'
           }
-          # Raw build output stays local: compiler and Gradle errors may contain private paths.
-          # RUNNER_TEMP is cleaned after each job. Keep diagnostic logs in persistent Gradle home.
-          $logDir = Join-Path $env:GRADLE_USER_HOME 'chronotif-ci-logs'
-          New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-          $log = Join-Path $logDir "chronotif-build-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.log"
-          Write-Host "Local diagnostic log: chronotif-build-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.log (under GRADLE_USER_HOME/chronotif-ci-logs)"
-          & cmd.exe /d /c "gradlew.bat --no-daemon --console=plain -Pandroid.builder.sdkDownload=false testDebugUnitTest lintDebug assembleRelease > ""$log"" 2>&1"
-          $buildExit = $LASTEXITCODE
-          if ($buildExit -ne 0) {
-            if (Test-Path -LiteralPath $log) {
-              Get-Content -LiteralPath $log | ForEach-Object {
-                if ($_ -match '^> Task (:app:[A-Za-z0-9_]+) FAILED\s*$') {
-                  Write-Host "Failed Gradle task: $($Matches[1])"
-                }
-              }
-            }
-            throw "Gradle failed (exit $buildExit). Read the persistent local diagnostic log."
-          }
+          & .\.github\ci\windows-build.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Gradle failed (exit $LASTEXITCODE). See the diagnostic output above." }
           if (-not (Test-Path 'app\build\outputs\apk\release\app-release.apk')) { throw 'Release APK missing' }
           Write-Host 'Unit tests, lint and release build passed'
 
