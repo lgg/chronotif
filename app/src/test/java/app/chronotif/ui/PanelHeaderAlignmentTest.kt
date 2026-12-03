@@ -17,6 +17,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -110,17 +111,30 @@ class PanelHeaderAlignmentTest {
         }
     }
 
+    // Legacy graphics reports synthetic text widths independent of font size.
+    // Use real font metrics on API 34, supported by the Windows native runtime.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34])
     @Test fun oversizedClockFitsAndRestoresPreferredSize() {
         val ctx = RuntimeEnvironment.getApplication()
         val clock = android.widget.TextView(ctx).apply { text = "23:59"; textSize = 112f; maxLines = 1 }
         val date = android.widget.TextView(ctx).apply { text = "Wednesday, December 2"; textSize = 15f }
         val size = clock.textSize
+        val narrowWidth = 100
+        val fullTextWidth = clock.paint.measureText(clock.text.toString())
+        org.junit.Assert.assertTrue("The preferred font must actually exceed the available width", fullTextWidth > narrowWidth)
         val row = ClockDateRow(ctx, clock, date, true, Prefs.DATE_ALIGN_BOTTOM)
         val unspecified = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
-        row.measure(android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY), unspecified)
-        org.junit.Assert.assertTrue(clock.textSize < size)
-        org.junit.Assert.assertTrue(clock.measuredWidth <= 100)
+        row.measure(android.view.View.MeasureSpec.makeMeasureSpec(narrowWidth, android.view.View.MeasureSpec.EXACTLY), unspecified)
+        org.junit.Assert.assertTrue("Clock should shrink on a narrow screen", clock.textSize < size)
+        org.junit.Assert.assertTrue(clock.measuredWidth <= narrowWidth)
+        org.junit.Assert.assertTrue("All digits must fit at the reduced size",
+            clock.paint.measureText(clock.text.toString()) <= narrowWidth + 0.5f)
+        org.junit.Assert.assertFalse("Date should fall below the clock when space is exhausted", row.beside)
         row.measure(android.view.View.MeasureSpec.makeMeasureSpec(2000, android.view.View.MeasureSpec.EXACTLY), unspecified)
         assertEquals(size, clock.textSize, 0.1f)
+        org.junit.Assert.assertTrue("Date should return beside the clock on a wide screen", row.beside)
+        row.measure(android.view.View.MeasureSpec.makeMeasureSpec(narrowWidth, android.view.View.MeasureSpec.EXACTLY), unspecified)
+        org.junit.Assert.assertTrue("Clock should shrink again after resizing", clock.textSize < size)
     }
 }

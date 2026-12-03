@@ -3,3 +3,4 @@ Retry after runner environment configuration; includes upstream #132–138 (03a4
 Retry with persistent private Gradle diagnostics after runner environment verification.
 Run with corrected persistent logging script.
 Retry after fixing SetupActivity update-intent constant visibility and extending notification test.
+Retry with native font metrics for oversized clock regression test (Windows API 34).
